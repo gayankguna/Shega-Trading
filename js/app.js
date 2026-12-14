@@ -19,7 +19,7 @@ const DEFAULTS = {
     macd: { on: false, fast: 12, slow: 26, sig: 9 }, stoch: { on: false, k: 14, d: 3, smooth: 3 },
     atr: { on: false, len: 14 }, adx: { on: false, len: 14 }, cci: { on: false, len: 20 }, obv: { on: false },
     mfi: { on: false, len: 14 }, willr: { on: false, len: 14 },
-    profile: { on: true }, bigtrades: { on: true }, imbalance: { on: true },
+    profile: { on: true }, bigtrades: { on: true }, imbalance: { on: true }, pred: { on: true },
     smcStructure: { on: true }, smcOB: { on: true }, smcFVG: { on: true }, smcLiq: { on: false }, smcPD: { on: false }, smcSwings: { on: false },
   },
 };
@@ -73,7 +73,7 @@ const IND_META = [
 ];
 
 const QUICK = [
-  { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
+  { id: 'pred', label: '🔮 Prediction' }, { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
   { id: 'rsi', label: 'RSI' }, { id: 'tdi', label: 'TDI' }, { id: 'macd', label: 'MACD' },
   { id: 'dcf', label: 'DC Forecast' }, { id: 'ast', label: 'Adaptive ST' }, { id: 'profile', label: 'Profile' },
   { id: 'imbalance', label: 'Imbalance' }, { id: 'bigtrades', label: 'Big trades' },
@@ -104,8 +104,14 @@ class App {
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { saved = null; }
     this.st = deepMerge(JSON.parse(JSON.stringify(DEFAULTS)), saved);
     // opened through the MT5 bridge (http://127.0.0.1:<port>) → use MT5 prices on that port
-    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.port && location.port !== '8765' && !this.st.mt5Chosen) {
+    const onPC = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+    if (onPC && location.port && location.port !== '8765' && !this.st.mt5Chosen) {
       this.st.source = 'mt5'; this.st.mt5Port = +location.port; this.st.mt5Chosen = true;
+    }
+    // the online site doesn't offer MT5 (browsers block it from reaching the PC)
+    if (!onPC) {
+      const o = document.querySelector('#source option[value="mt5"]'); if (o) o.remove();
+      if (this.st.source === 'mt5') this.st.source = 'binance';
     }
     this.provider = null; this.calc = null; this.smc = null; this.dirty = true;
     this.lastCalcVersion = -1; this.lastCalcAt = 0; this.lastPanelAt = 0; this.sideTab = 'signal';

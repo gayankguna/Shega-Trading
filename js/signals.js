@@ -114,7 +114,31 @@ const SIGNALS = (() => {
     const at = i => V.map(v => { const r = v.f(i); return { id: v.id, name: v.name, v: r ? r[0] : null, txt: r ? r[1] : 'not enough data' }; });
     const i = Math.max(0, lastClosed);
     const a = c.atr[i], dir = state[i], entry = b[i] ? b[i].c : NaN;
+
+    /* ---- forecast for the chart ----
+       cone: where price is likely to be over the next H bars if it moves like it has recently
+       (±1σ ≈ 68%, ±1.645σ ≈ 90% of outcomes; no direction is assumed).
+       trade: the active signal's entry / target / stop, with how often such signals hit the target. */
+    const H = 20, P = b[N - 1] ? b[N - 1].c : NaN;
+    let sr = 0, sr2 = 0, k = 0;
+    for (let j = Math.max(1, N - 200); j < N; j++) { const r = Math.log(b[j].c / b[j - 1].c); if (isFinite(r)) { sr += r; sr2 += r * r; k++; } }
+    const sd = k > 2 ? Math.sqrt(Math.max(0, (sr2 - sr * sr / k) / (k - 1))) : 0;
+    const cone = { up1: [], lo1: [], up2: [], lo2: [] };
+    for (let h = 0; h <= H; h++) {
+      const s1 = sd * Math.sqrt(h);
+      cone.up1.push(P * Math.exp(s1)); cone.lo1.push(P * Math.exp(-s1));
+      cone.up2.push(P * Math.exp(1.645 * s1)); cone.lo2.push(P * Math.exp(-1.645 * s1));
+    }
+    const winsArr = events.filter(e => e.result === 'win');
+    const barsToTP = winsArr.length ? Math.max(2, Math.round(winsArr.reduce((s, e) => s + (e.exitI - e.i), 0) / winsArr.length)) : 10;
+    const le = events[events.length - 1];
+    let trade = null;
+    if (dir && le && le.result === 'open' && le.dir === dir) trade = { dir, entry: le.price, sl: le.sl, tp: le.tp, i: le.i };
+    else if (dir && fin(a)) trade = { dir, entry, sl: entry - dir * slM * a, tp: entry + dir * tpM * a, i };
+    const forecast = { H, from: N - 1, price: P, cone, trade, barsToTP };
+
     return {
+      forecast,
       voters: V.length, votes: at(i), score: score[i], dir, i, t: b[i] && b[i].t,
       formingScore: score[N - 1], formingDir: state[N - 1],
       plan: dir && fin(a) ? { dir, entry, sl: entry - dir * slM * a, tp: entry + dir * tpM * a, atr: a, rr: tpM / slM } : null,

@@ -44,7 +44,12 @@ class Chart {
   }
   get series() { return this.app.provider && this.app.provider.series; }
   get plotW() { return this.W - this.axisW; }
-  get rightPad() { return Math.max(40, Math.min(180, this.spacing * 2.5)); }
+  get rightPad() {
+    const base = Math.max(40, Math.min(180, this.spacing * 2.5));
+    // leave room after the last candle for the prediction (20 bars ahead)
+    return this.predOn() ? Math.max(base, Math.min((this.plotW || 800) * 0.32, this.spacing * 22 + 20)) : base;
+  }
+  predOn() { const a = this.app; return !!(a.st && a.st.ind.pred && a.st.ind.pred.on && a.sig && a.sig.forecast); }
   xOf(i) { return this.plotW - this.rightPad - (this.lastIdx - i + this.offset) * this.spacing; }
   idxAt(x) { return this.lastIdx + this.offset - (this.plotW - this.rightPad - x) / this.spacing; }
   py(p) { return this.main.y + 10 + (this.pMax - p) / (this.pMax - this.pMin) * (this.main.h - 20); }
@@ -160,6 +165,12 @@ class Chart {
     let lo = Infinity, hi = -Infinity;
     for (let i = i0; i <= i1; i++) { const b = bars[i]; if (b.l < lo) lo = b.l; if (b.h > hi) hi = b.h; }
     if (!isFinite(lo)) { lo = 0; hi = 1; }
+    // keep the predicted target / stop and the 68% range in view when looking at the latest bars
+    if (this.predOn() && i1 >= this.lastIdx - 1) {
+      const f = this.app.sig.forecast, r = hi - lo, add = v => { if (isFinite(v) && v > lo - r && v < hi + r) { lo = Math.min(lo, v); hi = Math.max(hi, v); } };
+      if (f.trade) { add(f.trade.tp); add(f.trade.sl); }
+      add(f.cone.up1[f.H]); add(f.cone.lo1[f.H]);
+    }
     if (hi === lo) { hi += Math.abs(hi) * 0.001 || 1; lo -= Math.abs(lo) * 0.001 || 1; }
     const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
     const mid = (hi + lo) / 2, half = (hi - lo) / 2 * (this.manualY ? this.yZoom : 1);
@@ -300,6 +311,7 @@ class Chart {
     if (smc) this.drawStructure(smc, bars, C);
     if (I.bigtrades.on) this.drawBigTrades(bars, i0, i1, C);
     this.drawSignals(bars, i0, i1, C);
+    if (this.predOn()) this.drawPrediction(bars, C);
     if (this.app.draw) this.app.draw.render(ctx, C);
 
     // last price line
@@ -345,6 +357,87 @@ class Chart {
 
     this.drawCrosshair(bars, C);
     this.drawHeader(bars, calc, C, fpMode);
+    if (this.predOn()) this.drawSignalBox(C);
+  }
+
+  /* ---- prediction: expected-range cone + the active signal's target / stop projected forward ---- */
+  drawPrediction(bars, C) {
+    const ctx = this.ctx, f = this.app.sig.forecast, dec = this.app.priceDec, up = C.up, dn = C.down;
+    const x0 = this.xOf(f.from), xs = h => this.xOf(f.from + h);
+    ctx.save();
+    // cone (90% outer, 68% inner)
+    const band = (U, L, col) => {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x0, this.py(U[0]));
+      for (let h = 1; h <= f.H; h++) ctx.lineTo(xs(h), this.py(U[h]));
+      for (let h = f.H; h >= 0; h--) ctx.lineTo(xs(h), this.py(L[h]));
+      ctx.closePath(); ctx.fill();
+    };
+    band(f.cone.up2, f.cone.lo2, hexA(C.text, 0.045));
+    band(f.cone.up1, f.cone.lo1, hexA(C.text, 0.07));
+    ctx.strokeStyle = hexA(C.text, 0.25); ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+    for (const arr of [f.cone.up1, f.cone.lo1]) { ctx.beginPath(); for (let h = 0; h <= f.H; h++) { const x = xs(h), y = this.py(arr[h]); if (h) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
+    ctx.setLineDash([]);
+    const xe = xs(f.H);
+    ctx.font = '9px Inter, system-ui, sans-serif'; ctx.fillStyle = hexA(C.text, 0.55); ctx.textAlign = 'right';
+    ctx.fillText(`68% range ${fmtNum(f.cone.lo1[f.H], dec)} – ${fmtNum(f.cone.up1[f.H], dec)}`, xe - 2, this.py(f.cone.up2[f.H]) - 4);
+
+    // active trade projection
+    const t = f.trade;
+    if (t) {
+      const xa = this.xOf(t.i), ye = this.py(t.entry), yt = this.py(t.tp), ys = this.py(t.sl), w = xe - xa;
+      ctx.fillStyle = hexA(up, 0.13); ctx.fillRect(xa, Math.min(ye, t.dir > 0 ? yt : ys), w, Math.abs((t.dir > 0 ? yt : ys) - ye));
+      ctx.fillStyle = hexA(dn, 0.13); ctx.fillRect(xa, Math.min(ye, t.dir > 0 ? ys : yt), w, Math.abs((t.dir > 0 ? ys : yt) - ye));
+      const hl = (y, col, dash) => { ctx.strokeStyle = col; ctx.setLineDash(dash || []); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(xe, y); ctx.stroke(); ctx.setLineDash([]); };
+      hl(yt, up); hl(ys, dn); hl(ye, C.text, [4, 3]);
+      // projected path: from now toward the target, ending where past winners typically got there
+      const xNow = this.xOf(f.from), yNow = this.py(f.price), xT = Math.min(xe, this.xOf(Math.max(f.from + 2, t.i + f.barsToTP)));
+      const col = t.dir > 0 ? up : dn;
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(xNow, yNow); ctx.quadraticCurveTo((xNow + xT) / 2, yNow, xT, yt); ctx.stroke(); ctx.setLineDash([]);
+      const ang = Math.atan2(yt - yNow, (xT - (xNow + xT) / 2) || 1);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(xT, yt);
+      ctx.lineTo(xT - 10 * Math.cos(ang - 0.45), yt - 10 * Math.sin(ang - 0.45)); ctx.lineTo(xT - 10 * Math.cos(ang + 0.45), yt - 10 * Math.sin(ang + 0.45)); ctx.fill();
+      // labels on the right edge of the projection
+      const tag = (txt, y, bg) => {
+        ctx.font = '600 10px Inter, system-ui, sans-serif'; const tw = ctx.measureText(txt).width + 10;
+        const bx = Math.min(xe, this.plotW - 2) - tw;
+        ctx.fillStyle = bg; ctx.fillRect(bx, y - 8, tw, 16); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx + 5, y + 0.5);
+        ctx.textBaseline = 'alphabetic';
+      };
+      const diff = v => fmtNum(Math.abs(v - t.entry), dec);
+      tag(`TP ${fmtNum(t.tp, dec)}  (${t.dir > 0 ? '+' : '−'}${diff(t.tp)})`, yt, hexA(up, 0.92));
+      tag(`SL ${fmtNum(t.sl, dec)}  (${t.dir > 0 ? '−' : '+'}${diff(t.sl)})`, ys, hexA(dn, 0.92));
+      tag(`${t.dir > 0 ? 'BUY' : 'SELL'} ${fmtNum(t.entry, dec)}`, ye, 'rgba(30,41,59,.92)');
+    }
+    ctx.restore();
+  }
+  drawSignalBox(C) {
+    const ctx = this.ctx, g = this.app.sig, f = g.forecast, st = g.stats, dec = this.app.priceDec;
+    const dir = g.dir, col = dir > 0 ? C.upText : dir < 0 ? C.downText : C.muted;
+    const pct = isFinite(g.score) ? Math.round(Math.abs(g.score) * 100) : 0;
+    const voted = g.votes.filter(v => v.v != null).length, agree = g.votes.filter(v => dir && v.v === dir).length;
+    const lines = [];
+    if (dir) {
+      lines.push([`${dir > 0 ? '▲ BUY' : '▼ SELL'} signal`, col, 13]);
+      lines.push([`Strength ${pct}% · ${agree} of ${voted} indicators agree`, C.text, 11]);
+      if (f.trade) lines.push([`Target ${fmtNum(f.trade.tp, dec)} · Stop ${fmtNum(f.trade.sl, dec)} · R:R 1:${(this.app.st.sig.tp / this.app.st.sig.sl).toFixed(1)}`, C.text, 11]);
+    } else {
+      const lean = g.formingDir > 0 ? 'leaning BUY on this candle' : g.formingDir < 0 ? 'leaning SELL on this candle' : 'no clear direction';
+      lines.push(['● WAIT', C.muted, 13]);
+      lines.push([`${voted} indicators voting · ${lean}`, C.text, 11]);
+    }
+    if (st.closed) lines.push([`History: ${st.winRate.toFixed(0)}% of ${st.closed} signals hit target (break-even ${st.breakEven.toFixed(0)}%)`, st.winRate >= st.breakEven ? C.upText : C.downText, 10]);
+    lines.push([`Next ${f.H} bars, 68% range: ${fmtNum(f.cone.lo1[f.H], dec)} – ${fmtNum(f.cone.up1[f.H], dec)}`, C.muted, 10]);
+    ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    let w = 0; for (const [t, , s] of lines) { ctx.font = `${s >= 13 ? 700 : 500} ${s}px Inter, system-ui, sans-serif`; w = Math.max(w, ctx.measureText(t).width); }
+    w += 20; const h = lines.reduce((s, l) => s + l[2] + 6, 0) + 10;
+    const x = 10, y = this.main.y + 44; // top-left under the legend, clear of the projection on the right
+    ctx.fillStyle = hexA(C.bg, 0.88); ctx.strokeStyle = hexA(col, 0.7); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 8) : ctx.rect(x, y, w, h); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col; ctx.fillRect(x, y + 6, 3, h - 12);
+    let yy = y + 8;
+    for (const [t, c, s] of lines) { yy += s + 6; ctx.font = `${s >= 13 ? 700 : 500} ${s}px Inter, system-ui, sans-serif`; ctx.fillStyle = c; ctx.fillText(t, x + 11, yy - 4); }
+    ctx.restore();
   }
 
   /* ---------------- bars & footprint ---------------- */

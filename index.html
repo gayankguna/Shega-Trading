@@ -6,7 +6,7 @@
   <title>Pulse Terminal — trading terminal</title>
   <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body data-theme="dark">
   <header class="toolbar">
@@ -85,6 +85,14 @@
           <li>The online site can use the bridge too if your browser allows it (click Allow if asked about devices on your local network); if it is blocked, use <code>127.0.0.1:8777</code>.</li>
         </ul>
         <p class="muted">The bridge is read-only: it never places orders. Forex ticks have no buyer/seller side, so delta and footprint are estimated with the tick rule (rising price = buying).</p>
+        <h4>Prediction on the chart</h4>
+        <p>The <b>🔮 Prediction</b> button shows, to the right of the last candle:</p>
+        <ul>
+          <li>A <b>signal box</b> (top right): BUY / SELL / WAIT, strength, target, stop, and how often past signals reached their target.</li>
+          <li>The <b>trade zones</b>: green to the target, red to the stop, with a dashed arrow toward the target (ending where past winning signals usually got there).</li>
+          <li>The grey <b>expected range</b> cone for the next 20 bars: price stayed inside the darker part about 68% of the time and the lighter part about 90%, based on recent volatility. It shows how far price may go, not which way.</li>
+        </ul>
+        <p class="muted">A prediction is a scenario from the indicators, not a promise — price can hit the stop first.</p>
         <h4>Trading signal</h4>
         <p>The <b>Signal</b> tab combines only the indicators you have switched on. Each one votes up, down or neutral on the last <b>closed</b> candle. When enough agree (default 60%) you get <b>BUY</b> or <b>SELL</b>, otherwise <b>WAIT</b>. Stop-loss and take-profit are suggested from ATR, and the tab shows how the same rules did on the loaded history. Volume, Profile, Big trades and Imbalance don't vote. Educational only — not financial advice.</p>
         <h4>Drawing tools</h4>
@@ -128,12 +136,12 @@
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="js/indicators.js?v=10"></script>
-  <script src="js/smc.js?v=10"></script>
-  <script src="js/signals.js?v=10"></script>
-  <script src="js/data.js?v=10"></script>
-  <script src="js/chart.js?v=10"></script>
-  <script src="js/drawings.js?v=10"></script>
-  <script src="js/app.js?v=10"></script>
+  <script src="js/indicators.js?v=11"></script>
+  <script src="js/smc.js?v=11"></script>
+  <script src="js/signals.js?v=11"></script>
+  <script src="js/data.js?v=11"></script>
+  <script src="js/chart.js?v=11"></script>
+  <script src="js/drawings.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>
