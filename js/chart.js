@@ -299,6 +299,7 @@ class Chart {
     if (calc) this.drawOverlayLines(calc, C, i0, i1, futureEnd);
     if (smc) this.drawStructure(smc, bars, C);
     if (I.bigtrades.on) this.drawBigTrades(bars, i0, i1, C);
+    this.drawSignals(bars, i0, i1, C);
     if (this.app.draw) this.app.draw.render(ctx, C);
 
     // last price line
@@ -657,6 +658,26 @@ class Chart {
     }
   }
 
+  drawSignals(bars, i0, i1, C) {
+    const g = this.app.sig; if (!g || !this.app.st.sig.show || !g.events.length) return;
+    const ctx = this.ctx, up = this.app.colors.up, dn = this.app.colors.down;
+    ctx.save(); ctx.font = '700 10px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const e of g.events) {
+      if (e.i < i0 || e.i > i1 || !bars[e.i]) continue;
+      const x = this.xOf(e.i), buy = e.dir > 0, col = buy ? up : dn;
+      const y = buy ? this.py(bars[e.i].l) + 14 : this.py(bars[e.i].h) - 14, s = buy ? 1 : -1;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 7 * s); ctx.lineTo(x - 6, y + 2 * s); ctx.lineTo(x + 6, y + 2 * s); ctx.closePath(); ctx.fill();
+      const ty = y + 12 * s, w = buy ? 28 : 30;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, ty - 7, w, 14, 3) : ctx.rect(x - w / 2, ty - 7, w, 14); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(buy ? 'BUY' : 'SELL', x, ty + 0.5);
+      if (e.exitI != null && e.exitI <= i1) { // dotted line to where the stop / target was hit
+        const ex = this.xOf(e.exitI), ey = this.py(e.result === 'win' ? e.tp : e.sl);
+        ctx.strokeStyle = hexA(e.result === 'win' ? up : dn, 0.55); ctx.setLineDash([2, 3]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, this.py(e.price)); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  }
   drawBigTrades(bars, i0, i1, C) {
     const ctx = this.ctx, s = this.series, thr = s.bigThr; if (!isFinite(thr) || thr <= 0) return;
     let cacheT = null, cacheI = -1;

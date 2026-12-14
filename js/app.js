@@ -6,6 +6,7 @@ const STORE_KEY = 'pulse.settings.v1';
 const DEFAULTS = {
   source: 'binance', symbol: 'XAUUSDT', demoSymbol: 'GC', tf: '1m', mode: 'candles',
   alignSpot: true, metalOffset: 0,
+  sig: { th: 60, minVotes: 3, sl: 1.5, tp: 3, show: true, alert: false },
   theme: 'dark', palette: 'gr', imbRatio: 3, bigPct: 99, swingLen: 5, tz: 'local', brand: 'Pulse Terminal',
   ind: {
     ema1: { on: true, len: 9 }, ema2: { on: true, len: 21 }, sma1: { on: false, len: 50 }, sma2: { on: false, len: 200 },
@@ -104,7 +105,7 @@ class App {
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { saved = null; }
     this.st = deepMerge(JSON.parse(JSON.stringify(DEFAULTS)), saved);
     this.provider = null; this.calc = null; this.smc = null; this.dirty = true;
-    this.lastCalcVersion = -1; this.lastCalcAt = 0; this.lastPanelAt = 0; this.sideTab = 'insights';
+    this.lastCalcVersion = -1; this.lastCalcAt = 0; this.lastPanelAt = 0; this.sideTab = 'signal';
     this.applyTheme();
     this.chart = new Chart($('#chart'), this);
     this.draw = new Drawings(this);
@@ -155,7 +156,7 @@ class App {
   }
   startProvider() {
     if (this.provider) this.provider.stop();
-    this.calc = null; this.smc = null; this.lastCalcVersion = -1; this.chart.lastN = 0;
+    this.calc = null; this.smc = null; this.sig = null; this.alertPrimed = false; this.lastCalcVersion = -1; this.chart.lastN = 0;
     this.chart.resetView(this.st.mode === 'footprint' ? 90 : 8);
     this.draw.setSymbol(this.st.source === 'demo' ? 'demo:' + this.st.demoSymbol : 'binance:' + this.st.symbol);
     const onData = () => { this.dirty = true; };
@@ -203,6 +204,29 @@ class App {
       adx: TA.adx(b, +I.adx.len), cci: TA.cci(b, +I.cci.len), obv: TA.obv(b), mfi: TA.mfi(b, +I.mfi.len), willr: TA.willr(b, +I.willr.len),
     };
     this.smc = SMC.compute(b, Math.max(2, +this.st.swingLen), this.calc.atr);
+    this.sig = SIGNALS.compute(b, this.calc, this.smc, I, this.st.sig);
+    this.checkAlert();
+  }
+
+  /* ---------- signal alerts ---------- */
+  checkAlert() {
+    const e = this.sig && this.sig.lastEvent, key = e ? `${this.st.symbol}|${this.st.tf}|${e.t}|${e.dir}` : 'none';
+    if (!this.alertPrimed) { this.alertPrimed = true; this.lastAlertKey = key; return; } // don't alert on page load
+    if (key === this.lastAlertKey) return;
+    this.lastAlertKey = key;
+    if (!e || e.i !== this.sig.i) return; // only a signal on the newest closed candle is "new"
+    const msg = `${e.dir > 0 ? 'BUY' : 'SELL'} signal · ${this.symbolLabel()} ${this.st.tf} @ ${fmtNum(e.price, this.priceDec)}`;
+    this.toast(msg);
+    if (!this.st.sig.alert) return;
+    try {
+      const ac = this._ac || (this._ac = new (window.AudioContext || window.webkitAudioContext)());
+      [0, 0.18].forEach((d, k) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.value = e.dir > 0 ? (k ? 990 : 660) : (k ? 440 : 660); g.gain.value = 0.08;
+        o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + d); o.stop(ac.currentTime + d + 0.14);
+      });
+    } catch (err) { /* audio unavailable */ }
+    if ('Notification' in window && Notification.permission === 'granted') new Notification(this.st.brand, { body: msg, icon: 'assets/logo.svg' });
   }
   activeSubPanes() { return SUB_PANES.filter(id => this.st.ind[id].on); }
 
@@ -364,9 +388,80 @@ class App {
       this.renderSide();
     };
     $('#sideToggle').onclick = () => { document.body.classList.toggle('side-collapsed'); };
+    this.buildSignalForm();
+  }
+  buildSignalForm() {
+    const s = this.st.sig;
+    $('#sigForm').innerHTML = `
+      <button class="sig-btn" id="sigDraw">Draw this trade on the chart</button>
+      <h4>Signal settings</h4>
+      <div class="form sig-grid">
+        <label>Agreement needed (%)<input type="number" min="10" max="100" step="5" data-s="th" value="${s.th}"></label>
+        <label>Min. indicators voting<input type="number" min="1" max="20" step="1" data-s="minVotes" value="${s.minVotes}"></label>
+        <label>Stop-loss (× ATR)<input type="number" min="0.2" max="10" step="0.1" data-s="sl" value="${s.sl}"></label>
+        <label>Take-profit (× ATR)<input type="number" min="0.2" max="20" step="0.1" data-s="tp" value="${s.tp}"></label>
+      </div>
+      <label class="check"><input type="checkbox" data-s="show" ${s.show ? 'checked' : ''}><span>Show BUY / SELL marks on the chart</span></label>
+      <label class="check"><input type="checkbox" data-s="alert" ${s.alert ? 'checked' : ''}><span>Sound + notification on a new signal</span></label>
+      <p class="disclaimer">Signals are rule-based votes of the indicators you switched on, shown for education. They are not financial advice and past results on the loaded history do not predict future results.</p>`;
+    $('#sigForm').addEventListener('change', e => {
+      const el = e.target, k = el.dataset.s; if (!k) return;
+      if (el.type === 'checkbox') {
+        s[k] = el.checked;
+        if (k === 'alert' && el.checked && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+      } else { const v = parseFloat(el.value); if (!(v > 0)) return; s[k] = v; }
+      this.save(); this.lastCalcVersion = -1; this.dirty = true;
+    });
+    $('#sigDraw').onclick = () => {
+      const p = this.sig && this.sig.plan;
+      if (!p) { this.toast('No active BUY or SELL signal right now — nothing to draw.'); return; }
+      const bars = this.provider.series.bars, d = this.draw, t0 = bars[this.sig.i].t, t1 = d.tOfIdx(this.sig.i + 25);
+      d.setTool('cursor');
+      d.add(d.newItem(p.dir > 0 ? 'long' : 'short', [{ t: t0, p: p.entry }, { t: t1, p: p.tp }, { t: t1, p: p.sl }]));
+      this.dirty = true;
+    };
+  }
+  renderSignal() {
+    const el = $('#sigLive'), g = this.sig, dec = this.priceDec;
+    if (!g) { el.innerHTML = '<p class="muted pad">Loading…</p>'; return; }
+    const up = this.colors.upText, dn = this.colors.downText, col = d => d > 0 ? up : d < 0 ? dn : 'var(--muted)';
+    if (!g.voters) {
+      el.innerHTML = `<div class="sig-badge" style="--c:var(--muted)">NO INDICATORS</div><p class="muted">Switch on some indicators (toolbar buttons or <b>ƒx Indicators</b>). Volume, Profile, Big trades, Imbalance and Fib don't vote because they don't point a direction.</p>`;
+      return;
+    }
+    const label = g.dir > 0 ? 'BUY' : g.dir < 0 ? 'SELL' : 'WAIT';
+    const pct = isFinite(g.score) ? Math.round(Math.abs(g.score) * 100) : 0;
+    const agree = g.votes.filter(v => v.v === g.dir && g.dir).length, voted = g.votes.filter(v => v.v != null).length;
+    const p = g.plan, st = g.stats, e = g.lastEvent;
+    const ago = e ? g.i - e.i : null;
+    const fmtT = t => { const q = this.chart.dateParts(t); return `${q.D} ${MONTHS[q.M]} ${pad2(q.h)}:${pad2(q.m)}`; };
+    el.innerHTML = `
+      <div class="sig-badge" style="--c:${col(g.dir)}">${label}</div>
+      <div class="kv"><span>Strength</span><b style="color:${col(g.dir)}">${isFinite(g.score) ? (g.score >= 0 ? '+' : '−') + pct + '%' : '—'}</b> <i class="muted">(needs ±${Math.round(g.th * 100)}%)</i></div>
+      <div class="meter sig-meter"><div class="mid"></div><div class="meter-fill" style="left:${g.score >= 0 ? 50 : 50 - pct / 2}%;width:${pct / 2}%;background:${col(g.dir)}"></div></div>
+      <div class="kv"><span>Indicators</span>${g.dir ? `${agree} of ${voted} agree` : `${voted} voting, no clear majority`}</div>
+      <div class="kv"><span>Candle</span>last closed · ${fmtT(g.t)}</div>
+      <div class="kv"><span>Forming candle</span><span style="color:${col(g.formingDir)}">${g.formingDir > 0 ? 'leaning BUY' : g.formingDir < 0 ? 'leaning SELL' : 'no signal yet'}</span></div>
+      ${e ? `<div class="kv"><span>Signal started</span><b style="color:${col(e.dir)}">${e.dir > 0 ? 'BUY' : 'SELL'}</b> @ ${fmtNum(e.price, dec)} <i class="muted">(${ago === 0 ? 'this candle' : ago + ' candles ago'})</i></div>` : ''}
+      ${p ? `<h4>Suggested levels (ATR-based)</h4>
+        <div class="kv"><span>Entry</span>${fmtNum(p.entry, dec)}</div>
+        <div class="kv"><span>Stop-loss</span><b style="color:${dn}">${fmtNum(p.sl, dec)}</b> <i class="muted">(${this.st.sig.sl} × ATR = ${fmtNum(Math.abs(p.entry - p.sl), dec)})</i></div>
+        <div class="kv"><span>Take-profit</span><b style="color:${up}">${fmtNum(p.tp, dec)}</b> <i class="muted">(${this.st.sig.tp} × ATR)</i></div>
+        <div class="kv"><span>Risk : reward</span>1 : ${p.rr.toFixed(2)}</div>` : ''}
+      <h4>Indicator votes</h4>
+      ${g.votes.map(v => `<div class="kv"><span>${esc(v.name)}</span><span class="${v.v == null ? 'muted' : ''}"><b style="color:${col(v.v)}">${v.v > 0 ? '▲' : v.v < 0 ? '▼' : '•'}</b> ${esc(v.txt)}</span></div>`).join('')}
+      <h4>How these signals did on loaded history</h4>
+      ${st.total ? `
+        <div class="kv"><span>Signals</span>${st.total} <i class="muted">(${st.closed} finished, ${st.open} still open)</i></div>
+        <div class="kv"><span>Win rate</span><b style="color:${st.winRate >= st.breakEven ? up : dn}">${isFinite(st.winRate) ? st.winRate.toFixed(0) + '%' : '—'}</b> <i class="muted">(break-even ${st.breakEven.toFixed(0)}%)</i></div>
+        <div class="kv"><span>Result</span><b style="color:${st.netR >= 0 ? up : dn}">${st.netR >= 0 ? '+' : ''}${st.netR.toFixed(1)}R</b> <i class="muted">(${st.wins} wins · ${st.losses} losses, avg ${isFinite(st.avgR) ? st.avgR.toFixed(2) : '—'}R)</i></div>
+        <p class="muted small">Tested on the ${this.provider.series.bars.length} candles loaded, with the stop & target above, no spread or fees. A small sample — treat it as a rough check, not proof.</p>
+        <div class="sig-hist">${g.events.slice(-8).reverse().map(x => `<div class="kv"><span>${fmtT(x.t)}</span><b style="color:${col(x.dir)}">${x.dir > 0 ? 'BUY' : 'SELL'}</b> ${fmtNum(x.price, dec)} <i class="${x.result === 'win' ? 'up' : x.result === 'loss' ? 'dn' : 'muted'}">${x.result}</i></div>`).join('')}</div>`
+        : '<p class="muted">No signals on the loaded history with these settings. Try lowering "Agreement needed".</p>'}`;
   }
   renderSide() {
-    if (this.sideTab === 'insights') this.renderInsights();
+    if (this.sideTab === 'signal') this.renderSignal();
+    else if (this.sideTab === 'insights') this.renderInsights();
     else if (this.sideTab === 'tape') this.renderTape();
   }
   renderTape() {
@@ -451,7 +546,8 @@ class App {
         <div class="big-price" style="color:${last.c >= last.o ? up : dn}">${fmtNum(last.c, dec)}</div>
         <div class="small">${tag((chg >= 0 ? '+' : '') + chg.toFixed(2) + '%', chg >= 0 ? 1 : -1)} <span class="muted">over loaded range (${b.length} bars)</span></div>
       </div>
-      <h4>Signal summary</h4>
+      <h4>Market overview (all indicators)</h4>
+      <p class="muted small">Your trading signal from the indicators you switched on is in the <b>Signal</b> tab.</p>
       <div class="meter"><div class="meter-fill" style="width:${pct}%;background:${bias[1] > 0 ? up : bias[1] < 0 ? dn : 'var(--muted)'}"></div></div>
       <div class="kv"><span>Overall</span>${tag(bias[0], bias[1])} <i class="muted">(${signals.filter(x => x.dir > 0).length} bull · ${signals.filter(x => x.dir < 0).length} bear)</i></div>
       ${signals.map(x => `<div class="kv"><span>${x.name}</span>${tag(x.dir > 0 ? '▲' : x.dir < 0 ? '▼' : '•', x.dir)} <span>${x.txt}</span></div>`).join('')}

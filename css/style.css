@@ -131,6 +131,20 @@ body.side-collapsed .side-tabs .collapse { transform: scaleX(-1); }
 .kv > span:first-child { color: var(--muted); min-width: 118px; }
 .meter { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin: 4px 0 6px; border: 1px solid var(--border); }
 .meter-fill { height: 100%; transition: width .4s; }
+/* signal tab */
+.sig-badge { font-size: 26px; font-weight: 800; letter-spacing: .06em; text-align: center; padding: 10px; margin: 4px 0 10px; border-radius: 10px;
+  color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+.sig-meter { position: relative; }
+.sig-meter .meter-fill { position: absolute; top: 0; }
+.sig-meter .mid { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--muted); }
+.sig-btn { width: 100%; margin: 10px 0 2px; padding: 8px; border-radius: 8px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--text); font-weight: 600; cursor: pointer; }
+.sig-btn:hover { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sig-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+.sig-grid input { width: 100%; }
+#sigForm .check { display: flex; gap: 8px; align-items: center; font-size: 12px; margin: 8px 0 0; cursor: pointer; }
+.sig-hist i.up { color: var(--up, #22c55e); } .sig-hist i.dn { color: var(--down, #ef4444); }
+.small { font-size: 11px; }
 .muted { color: var(--muted); }
 .small { font-size: 11.5px; }
 .pad { padding: 8px 0; }
