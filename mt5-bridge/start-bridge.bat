@@ -7,5 +7,6 @@ python -c "import MetaTrader5" 2>nul || (
 )
 rem To use a specific MT5 when several are open, add for example:
 rem   --terminal "C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
+start "" cmd /c "timeout /t 4 >nul & start http://127.0.0.1:8777/"
 python mt5_bridge.py %*
 pause

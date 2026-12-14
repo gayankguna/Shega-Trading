@@ -17,6 +17,8 @@ A browser trading terminal: candlesticks, **footprint**, **volume profile**, **o
 
 ## Data sources
 
+- **MT5 (your broker)**: run the read-only bridge in [`mt5-bridge/`](mt5-bridge/) on the Windows PC where MT5 is open (`start-bridge.bat`, needs Python). It opens `http://127.0.0.1:8777` with your broker's exact candles and ticks; your Market Watch symbols appear in the symbol list. Several MT5s open? Use `--terminal "C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"` (or `start-bridge-exness.bat`). The bridge never sends orders.
+
 - **Binance (live crypto)**: free public market data straight from the browser (no API key). BTC, ETH, SOL, PAXG (gold-backed) and others, or type any Binance spot symbol. Footprint rows exist only for bars built from recent or live trades, so footprint works best on **1m**.
 - **Demo market (offline)**: simulated Gold / Nasdaq / S&P / EURUSD / BTC so the site always shows something. If Binance can't be reached, the site switches to demo automatically.
 

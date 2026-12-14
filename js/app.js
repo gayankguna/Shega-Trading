@@ -103,6 +103,10 @@ class App {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { saved = null; }
     this.st = deepMerge(JSON.parse(JSON.stringify(DEFAULTS)), saved);
+    // opened through the MT5 bridge (http://127.0.0.1:<port>) → use MT5 prices on that port
+    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.port && location.port !== '8765' && !this.st.mt5Chosen) {
+      this.st.source = 'mt5'; this.st.mt5Port = +location.port; this.st.mt5Chosen = true;
+    }
     this.provider = null; this.calc = null; this.smc = null; this.dirty = true;
     this.lastCalcVersion = -1; this.lastCalcAt = 0; this.lastPanelAt = 0; this.sideTab = 'signal';
     this.applyTheme();
@@ -318,7 +322,13 @@ class App {
     MT5Provider.symbols(this.st.mt5Port).then(list => {
       if (!Array.isArray(list)) return;
       this.mt5Symbols = list;
-      if (this.st.source === 'mt5') this.syncToolbar();
+      if (this.st.source !== 'mt5') return;
+      // the broker doesn't have this name (e.g. Exness uses XAUUSDm) → switch to its gold symbol
+      if (list.length && !list.some(s => s.name === this.st.mt5Symbol)) {
+        const pick = list.find(s => /XAU|GOLD/i.test(s.name)) || list[0];
+        this.st.mt5Symbol = pick.name; this.save(); this.syncToolbar(); this.startProvider(); return;
+      }
+      this.syncToolbar();
     }).catch(() => {});
   }
   syncToolbar() {

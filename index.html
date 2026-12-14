@@ -6,7 +6,7 @@
   <title>Pulse Terminal — trading terminal</title>
   <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body data-theme="dark">
   <header class="toolbar">
@@ -81,8 +81,8 @@
         <ul>
           <li>Download the <code>mt5-bridge</code> folder from the GitHub repo (needs Python for Windows).</li>
           <li>Keep MT5 open and logged in, then double-click <code>start-bridge.bat</code> (or <code>start-bridge-exness.bat</code>). Leave its window open.</li>
-          <li>Pick your symbol from the list — it shows your Market Watch (e.g. <code>XAUUSD</code>, <code>XAUUSDm</code>).</li>
-          <li>If the browser asks to allow access to devices on your local network, click Allow — that is the bridge on your own PC.</li>
+          <li>It opens <code>http://127.0.0.1:8777</code> — the same site, already on MT5 prices. Pick your symbol from the list (your Market Watch, e.g. <code>XAUUSD</code>, <code>XAUUSDm</code>).</li>
+          <li>The online site can use the bridge too if your browser allows it (click Allow if asked about devices on your local network); if it is blocked, use <code>127.0.0.1:8777</code>.</li>
         </ul>
         <p class="muted">The bridge is read-only: it never places orders. Forex ticks have no buyer/seller side, so delta and footprint are estimated with the tick rule (rising price = buying).</p>
         <h4>Trading signal</h4>
@@ -128,12 +128,12 @@
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="js/indicators.js?v=9"></script>
-  <script src="js/smc.js?v=9"></script>
-  <script src="js/signals.js?v=9"></script>
-  <script src="js/data.js?v=9"></script>
-  <script src="js/chart.js?v=9"></script>
-  <script src="js/drawings.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/indicators.js?v=10"></script>
+  <script src="js/smc.js?v=10"></script>
+  <script src="js/signals.js?v=10"></script>
+  <script src="js/data.js?v=10"></script>
+  <script src="js/chart.js?v=10"></script>
+  <script src="js/drawings.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

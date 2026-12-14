@@ -17,6 +17,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 try:
@@ -29,7 +30,10 @@ TF = {
     "1m": mt5.TIMEFRAME_M1, "5m": mt5.TIMEFRAME_M5, "15m": mt5.TIMEFRAME_M15,
     "1h": mt5.TIMEFRAME_H1, "4h": mt5.TIMEFRAME_H4, "1d": mt5.TIMEFRAME_D1,
 }
-LOCK = threading.Lock()          # the MetaTrader5 package is not thread-safe
+SITE = Path(__file__).resolve().parent.parent   # the website folder (index.html)
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".md": "text/plain; charset=utf-8"}
+LOCK = threading.Lock()         # the MetaTrader5 package is not thread-safe
 STATE = {"offset": 0, "offset_src": "default", "terminal": None}
 
 
@@ -118,8 +122,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 
+    def serve_site(self, path):
+        """Serve the website from the folder above mt5-bridge, so http://127.0.0.1:8777 opens it locally."""
+        rel = path.lstrip("/") or "index.html"
+        f = (SITE / rel).resolve()
+        if SITE not in f.parents and f != SITE or not f.is_file():
+            return self.send_json({"error": "not found"}, 404)
+        body = f.read_bytes()
+        self.send_response(200); self.cors()
+        self.send_header("Content-Type", MIME.get(f.suffix.lower(), "application/octet-stream"))
+        self.send_header("Cache-Control", "no-cache"); self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path not in ("/status", "/symbols", "/info", "/rates", "/ticks"):
+            return self.serve_site(u.path)
         try:
             with LOCK:
                 if mt5.terminal_info() is None and not connect():
@@ -175,7 +193,8 @@ def main():
     acc, ti = mt5.account_info(), mt5.terminal_info()
     print(f"Connected to {ti.company} · server {acc.server if acc else '?'} · {ti.path}")
     print(f"Server time = UTC {STATE['offset'] / 3600:+.1f} h ({STATE['offset_src']})")
-    print(f"Bridge running on http://127.0.0.1:{a.port}  — open the website and choose 'MT5 (this PC)'.")
+    print(f"Bridge running. Open  http://127.0.0.1:{a.port}  in your browser and choose 'MT5 · my broker' as the source.")
+    print("(The online site can use it too, if your browser allows access to this PC.)")
     print("Read-only: no orders are ever sent. Press Ctrl+C to stop.")
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     try:
