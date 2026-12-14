@@ -302,7 +302,8 @@ class Chart {
     ctx.restore();
 
     /* ---- sub panes ---- */
-    for (const p of this.subs) this.drawSub(p, this.subSpec(p.id, calc, bars, C), bars, C);
+    if (calc) for (const p of this.subs) this.drawSub(p, this.subSpec(p.id, calc, bars, C), bars, C);
+    else for (const p of this.subs) p.scale = null;
 
     /* ---- axes ---- */
     ctx.fillStyle = C.bg; ctx.fillRect(this.plotW, 0, this.axisW, this.H);

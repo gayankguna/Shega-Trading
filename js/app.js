@@ -102,7 +102,8 @@ class App {
     this.buildToolbar();
     this.bindSide();
     this.startProvider();
-    const loop = () => { this.tick(); requestAnimationFrame(loop); };
+    // schedule the next frame first, so one bad frame can never stop live updates
+    const loop = () => { requestAnimationFrame(loop); try { this.tick(); } catch (e) { console.error(e); } };
     requestAnimationFrame(loop);
     setInterval(() => { this.dirty = true; }, 1000); // bar countdown
   }
@@ -193,7 +194,7 @@ class App {
   tick() {
     const s = this.provider && this.provider.series;
     const now = performance.now();
-    if (s && s.version !== this.lastCalcVersion && now - this.lastCalcAt > 250) {
+    if (s && s.version !== this.lastCalcVersion && (!this.calc || now - this.lastCalcAt > 250)) {
       this.lastCalcVersion = s.version; this.lastCalcAt = now; this.compute(); this.dirty = true;
     }
     if (this.dirty) {
