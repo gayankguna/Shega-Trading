@@ -73,7 +73,10 @@ class Chart {
     const dist = () => { const p = [...this.pointers.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1; };
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId);
-      const p = pos(e); this.pointers.set(e.pointerId, p); this.mouse = p;
+      const p = pos(e); this.mouse = p;
+      const dr = this.app.draw;
+      if (this.pointers.size === 0 && e.button === 0 && dr && dr.down(p)) { this.drawPtr = e.pointerId; this.app.dirty = true; return; }
+      this.pointers.set(e.pointerId, p);
       if (this.pointers.size === 1) {
         this.drag = { ...p, offset: this.offset, yShift: this.yShift, yZoom: this.yZoom, onAxis: p.x > this.plotW, inMain: p.y < this.main.y + this.main.h };
       } else if (this.pointers.size === 2) {
@@ -83,6 +86,9 @@ class Chart {
     });
     cv.addEventListener('pointermove', e => {
       const p = pos(e); this.mouse = p;
+      const dr = this.app.draw;
+      if (dr && (this.drawPtr === e.pointerId || (dr.temp && !this.pointers.size))) { dr.move(p); this.app.dirty = true; return; }
+      if (dr && !this.pointers.size) cv.style.cursor = dr.cursorFor(p) || 'crosshair';
       if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
       if (this.pinch && this.pointers.size === 2) {
         this.zoomTo(this.pinch.spacing * dist() / this.pinch.d, this.pinch.mx);
@@ -98,6 +104,7 @@ class Chart {
       this.app.dirty = true;
     });
     const up = e => {
+      if (this.drawPtr === e.pointerId) { this.drawPtr = null; if (this.app.draw) this.app.draw.up(pos(e)); this.app.dirty = true; return; }
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.pinch = null;
       if (this.pointers.size === 0) this.drag = null;
@@ -117,7 +124,7 @@ class Chart {
       }
       this.app.dirty = true;
     }, { passive: false });
-    cv.addEventListener('dblclick', () => this.resetView());
+    cv.addEventListener('dblclick', e => { if (this.app.draw && this.app.draw.dblclick(pos(e))) return; this.resetView(); });
     window.addEventListener('keydown', e => {
       if (e.target.closest && e.target.closest('input,select,textarea')) return;
       if (e.key === 'ArrowLeft') { this.offset += 5; this.clampOffset(); }
@@ -292,6 +299,7 @@ class Chart {
     if (calc) this.drawOverlayLines(calc, C, i0, i1, futureEnd);
     if (smc) this.drawStructure(smc, bars, C);
     if (I.bigtrades.on) this.drawBigTrades(bars, i0, i1, C);
+    if (this.app.draw) this.app.draw.render(ctx, C);
 
     // last price line
     const last = bars[this.lastIdx];

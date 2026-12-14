@@ -6,7 +6,7 @@
   <title>Pulse Terminal — trading terminal</title>
   <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body data-theme="dark">
   <header class="toolbar">
@@ -39,8 +39,10 @@
   </header>
 
   <main class="layout">
+    <nav class="draw-bar" id="drawBar" aria-label="Drawing tools"></nav>
     <section class="chart-wrap">
       <canvas id="chart"></canvas>
+      <div class="draw-props" id="drawProps" aria-label="Drawing style"></div>
       <button id="liveBtn" class="live-btn">Live ▸</button>
       <div class="zoom-ctl" id="zoomCtl">
         <button data-z="out" title="Zoom out (−)" aria-label="Zoom out">−</button>
@@ -71,6 +73,15 @@
           <li><b>Keys</b> — ← → pan, + − zoom, Home = live</li>
         </ul>
         <p>The <b>− + ↕− ↕+ ⟲</b> buttons at the bottom-left of the chart zoom time in/out, stretch prices, and reset.</p>
+        <h4>Drawing tools</h4>
+        <p>The toolbar on the left has trend line, ray, extended line, arrow, horizontal line &amp; ray, vertical line, parallel channel, Fibonacci retracement &amp; extension, long / short position (risk-reward), price &amp; date range, rectangle, text and brush.</p>
+        <ul>
+          <li>Pick a tool, then <b>click</b> each point (or press and drag).</li>
+          <li>With the cursor tool, <b>click</b> a drawing to select it, drag it to move, drag its dots to reshape. The bar on top changes colour / width, duplicates or deletes.</li>
+          <li><b>Delete</b> key removes the selected drawing, <b>Esc</b> cancels.</li>
+          <li><b>Magnet</b> snaps to candle Open / High / Low / Close. <b>Lock</b> keeps the tool active for repeated drawings.</li>
+          <li>Drawings are saved per symbol in this browser and stay put when you change timeframe.</li>
+        </ul>
         <h4>Newer indicators</h4>
         <p><b>Fibonacci Retracement</b> — drawn automatically from the highest high to the lowest low of the last N bars (0.236 · 0.382 · 0.5 · 0.618 · 0.786, plus 1.272 / 1.618 extensions). The shaded band is the 0.5–0.618 "golden zone".</p>
         <p><b>Donchian Channel Forecast</b> — the Donchian channel plus a dashed projection of where the channel is heading, from a linear regression of its recent slope.</p>
@@ -103,10 +114,11 @@
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="js/indicators.js?v=5"></script>
-  <script src="js/smc.js?v=5"></script>
-  <script src="js/data.js?v=5"></script>
-  <script src="js/chart.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/indicators.js?v=6"></script>
+  <script src="js/smc.js?v=6"></script>
+  <script src="js/data.js?v=6"></script>
+  <script src="js/chart.js?v=6"></script>
+  <script src="js/drawings.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

@@ -74,7 +74,8 @@ const IND_META = [
 
 const QUICK = [
   { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
-  { id: 'rsi', label: 'RSI' }, { id: 'tdi', label: 'TDI' }, { id: 'macd', label: 'MACD' }, { id: 'fib', label: 'Fib' }, { id: 'profile', label: 'Profile' },
+  { id: 'rsi', label: 'RSI' }, { id: 'tdi', label: 'TDI' }, { id: 'macd', label: 'MACD' }, { id: 'fib', label: 'Fib' },
+  { id: 'dcf', label: 'DC Forecast' }, { id: 'ast', label: 'Adaptive ST' }, { id: 'profile', label: 'Profile' },
   { id: 'imbalance', label: 'Imbalance' }, { id: 'bigtrades', label: 'Big trades' },
   { id: 'smc', label: 'SMC', group: ['smcStructure', 'smcOB', 'smcFVG'] },
 ];
@@ -106,6 +107,7 @@ class App {
     this.lastCalcVersion = -1; this.lastCalcAt = 0; this.lastPanelAt = 0; this.sideTab = 'insights';
     this.applyTheme();
     this.chart = new Chart($('#chart'), this);
+    this.draw = new Drawings(this);
     this.buildToolbar();
     this.bindSide();
     this.startProvider();
@@ -155,6 +157,7 @@ class App {
     if (this.provider) this.provider.stop();
     this.calc = null; this.smc = null; this.lastCalcVersion = -1; this.chart.lastN = 0;
     this.chart.resetView(this.st.mode === 'footprint' ? 90 : 8);
+    this.draw.setSymbol(this.st.source === 'demo' ? 'demo:' + this.st.demoSymbol : 'binance:' + this.st.symbol);
     const onData = () => { this.dirty = true; };
     const onStatus = (k, t) => this.setStatus(k, t);
     if (this.st.source === 'demo') {

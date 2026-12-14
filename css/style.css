@@ -67,6 +67,31 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px s
   background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 16px; padding: 5px 12px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow);
 }
 .live-btn.show { display: block; }
+/* drawing toolbar (left) */
+.draw-bar {
+  width: 42px; flex: 0 0 42px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 0; background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto;
+}
+.draw-bar button {
+  width: 34px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border: 0; border-radius: 7px;
+  background: none; color: var(--muted); cursor: pointer;
+}
+.draw-bar button:hover { background: var(--panel-2); color: var(--text); }
+.draw-bar button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.draw-bar .sep { width: 24px; height: 1px; background: var(--border); margin: 4px 0; flex: 0 0 1px; }
+/* style bar for the selected drawing */
+.draw-props {
+  position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 3px;
+  padding: 4px 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow); z-index: 6;
+}
+.draw-props.show { display: flex; }
+.draw-props button { height: 26px; min-width: 26px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; color: var(--text); padding: 0 5px; display: grid; place-items: center; }
+.draw-props button:hover { background: var(--panel-2); }
+.draw-props button.sw { min-width: 18px; width: 18px; height: 18px; border-radius: 50%; padding: 0; border: 2px solid transparent; }
+.draw-props button.sw.on { border-color: var(--text); }
+.draw-props button.on { border-color: var(--accent); }
+.draw-props button i { display: block; width: 16px; background: currentColor; border-radius: 1px; }
+.draw-props .sep { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
 .zoom-ctl {
   position: absolute; left: 10px; bottom: 34px; display: flex; gap: 2px; padding: 3px;
   background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--border); border-radius: 9px;
@@ -78,7 +103,13 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px s
   font-size: 15px; font-weight: 600; color: var(--text);
 }
 .zoom-ctl button:hover { background: var(--panel-2); color: var(--accent); }
-@media (max-width: 900px) { .zoom-ctl { opacity: .9; } .zoom-ctl button { min-width: 36px; height: 34px; } }
+@media (max-width: 900px) {
+  .zoom-ctl { opacity: .9; } .zoom-ctl button { min-width: 36px; height: 34px; }
+  .draw-bar { width: auto; flex: 0 0 auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 4px 6px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .draw-bar button { flex: 0 0 34px; }
+  .draw-bar .sep { width: 1px; height: 22px; margin: 0 4px; flex: 0 0 1px; }
+  .draw-props { flex-wrap: wrap; max-width: 94%; justify-content: center; }
+}
 
 .side { width: 310px; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); min-height: 0; }
 .side-tabs { display: flex; border-bottom: 1px solid var(--border); }
