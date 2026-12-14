@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pulse Terminal — trading terminal</title>
+  <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-theme="dark">
+  <header class="toolbar">
+    <div class="brand">
+      <img src="assets/logo.svg" alt="" class="logo" width="26" height="26">
+      <span id="brandName">Pulse Terminal</span>
+    </div>
+
+    <select id="source" title="Data source">
+      <option value="binance">Binance · live crypto</option>
+      <option value="demo">Demo market · offline</option>
+    </select>
+    <select id="symbol" title="Symbol"></select>
+
+    <div class="seg" id="tfSeg" title="Timeframe">
+      <button data-tf="1m">1m</button><button data-tf="5m">5m</button><button data-tf="15m">15m</button>
+      <button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1D</button>
+    </div>
+    <div class="seg" id="modeSeg" title="Chart type">
+      <button data-mode="candles">Candles</button><button data-mode="footprint">Footprint</button>
+    </div>
+
+    <div class="chips" id="chips"></div>
+
+    <div class="tb-right">
+      <button id="btnIndicators" class="btn">ƒx Indicators</button>
+      <button id="btnSettings" class="btn icon" title="Settings" aria-label="Settings">⚙</button>
+      <span id="status" class="status connecting"><i></i><span>Connecting…</span></span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="chart-wrap">
+      <canvas id="chart"></canvas>
+      <button id="liveBtn" class="live-btn">Live ▸</button>
+    </section>
+
+    <aside class="side">
+      <div class="side-tabs" id="sideTabs">
+        <button data-tab="insights" class="on">Insights</button>
+        <button data-tab="tape">Tape</button>
+        <button data-tab="help">Help</button>
+        <button id="sideToggle" class="collapse" title="Hide / show panel" aria-label="Toggle side panel">⇥</button>
+      </div>
+      <div class="side-body" id="side-insights"></div>
+      <div class="side-body hidden" id="side-tape"></div>
+      <div class="side-body hidden" id="side-help">
+        <h4>Controls</h4>
+        <ul>
+          <li><b>Mouse wheel</b> — zoom in / out</li>
+          <li><b>Drag</b> — move back in time</li>
+          <li><b>Drag or wheel on the price axis</b> — stretch prices vertically</li>
+          <li><b>Double-click</b> or <b>Live ▸</b> — back to the latest bar</li>
+          <li><b>Touch</b> — one finger pans, pinch to zoom</li>
+          <li><b>Keys</b> — ← → pan, + − zoom, Home = live</li>
+        </ul>
+        <h4>Chart types</h4>
+        <p><b>Candles</b> — each candle shows Open, High, Low, Close for one time period.</p>
+        <p><b>Footprint</b> — the X-ray of a candle. Every price level shows <span class="dn">sell (bid)</span> volume on the left and <span class="up">buy (ask)</span> volume on the right. Bold numbers are <b>diagonal imbalances</b> (one side ≥ ratio × the other, e.g. 3:1). Three or more in a row = <b>stacked imbalance</b> (bar at the side). The outlined row is that candle's POC.</p>
+        <h4>Order flow</h4>
+        <p><b>Volume Profile</b> — volume traded at each price for the visible bars. <b>POC</b> = most traded price; <b>VAH/VAL</b> = edges of the value area (70% of volume).</p>
+        <p><b>Delta</b> = aggressive buy volume − aggressive sell volume. <b>CVD</b> adds delta up over time.</p>
+        <p><b>Big trades</b> — bubbles for trades in the top 1% by size.</p>
+        <h4>Smart Money Concepts</h4>
+        <p><b>BOS</b> = break of structure (trend continues). <b>CHoCH</b> = change of character (first sign of reversal). <b>OB</b> = order block, the last opposite candle before a strong move (greys out once price returns). <b>FVG</b> = fair value gap between 3 candles. <b>EQH/EQL</b> = equal highs/lows (resting liquidity). <b>Sweep</b> = wick through a swing that closes back inside.</p>
+        <h4>Indicators</h4>
+        <p>EMA, SMA, VWAP, Bollinger, Keltner, Donchian, Ichimoku, SuperTrend, Parabolic SAR on price; Volume, Delta, CVD, RSI, MACD, Stochastic, ATR, ADX/DMI, CCI, MFI, Williams %R, OBV in their own panes. Open <b>ƒx Indicators</b> to switch them on and change lengths.</p>
+        <h4>Data</h4>
+        <p><b>Binance</b> — free public live data for crypto (no account needed). Footprint rows exist only for bars built from live/recent trades, so use 1m for footprint. <b>Demo</b> — a simulated market that works offline.</p>
+        <p class="disclaimer">For education only. Nothing here is financial advice. Trading involves risk of loss.</p>
+      </div>
+    </aside>
+  </main>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head"><span class="modal-title"></span><button class="x" data-close aria-label="Close">✕</button></div>
+      <div class="modal-body"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script src="js/indicators.js"></script>
+  <script src="js/smc.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

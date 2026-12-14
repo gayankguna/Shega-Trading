@@ -1,0 +1,443 @@
+/* App: settings, toolbar, indicator menu, side panel (Insights / Tape / Help), provider switching. */
+'use strict';
+
+const STORE_KEY = 'pulse.settings.v1';
+
+const DEFAULTS = {
+  source: 'binance', symbol: 'BTCUSDT', demoSymbol: 'GC', tf: '1m', mode: 'candles',
+  theme: 'dark', palette: 'gr', imbRatio: 3, bigPct: 99, swingLen: 5, tz: 'local', brand: 'Pulse Terminal',
+  ind: {
+    ema1: { on: true, len: 9 }, ema2: { on: true, len: 21 }, sma1: { on: false, len: 50 }, sma2: { on: false, len: 200 },
+    bb: { on: false, len: 20, mult: 2 }, vwap: { on: true }, ichimoku: { on: false, t: 9, k: 26, s: 52 },
+    psar: { on: false, step: 0.02, max: 0.2 }, supertrend: { on: false, len: 10, mult: 3 },
+    keltner: { on: false, len: 20, mult: 1.5 }, donchian: { on: false, len: 20 },
+    volume: { on: true }, delta: { on: true }, cvd: { on: false }, rsi: { on: true, len: 14 },
+    macd: { on: false, fast: 12, slow: 26, sig: 9 }, stoch: { on: false, k: 14, d: 3, smooth: 3 },
+    atr: { on: false, len: 14 }, adx: { on: false, len: 14 }, cci: { on: false, len: 20 }, obv: { on: false },
+    mfi: { on: false, len: 14 }, willr: { on: false, len: 14 },
+    profile: { on: true }, bigtrades: { on: true }, imbalance: { on: true },
+    smcStructure: { on: true }, smcOB: { on: true }, smcFVG: { on: true }, smcLiq: { on: false }, smcPD: { on: false }, smcSwings: { on: false },
+  },
+};
+
+const SUB_PANES = ['volume', 'delta', 'cvd', 'rsi', 'macd', 'stoch', 'atr', 'adx', 'cci', 'obv', 'mfi', 'willr'];
+
+const IND_META = [
+  { group: 'Moving averages & bands (on price)', items: [
+    { id: 'ema1', name: 'EMA — fast', params: { len: 'Length' } },
+    { id: 'ema2', name: 'EMA — slow', params: { len: 'Length' } },
+    { id: 'sma1', name: 'SMA — medium', params: { len: 'Length' } },
+    { id: 'sma2', name: 'SMA — long', params: { len: 'Length' } },
+    { id: 'vwap', name: 'VWAP (daily) ±1σ' },
+    { id: 'bb', name: 'Bollinger Bands', params: { len: 'Length', mult: 'StdDev' } },
+    { id: 'keltner', name: 'Keltner Channels', params: { len: 'Length', mult: 'ATR mult' } },
+    { id: 'donchian', name: 'Donchian Channels', params: { len: 'Length' } },
+    { id: 'ichimoku', name: 'Ichimoku Cloud', params: { t: 'Tenkan', k: 'Kijun', s: 'Span B' } },
+    { id: 'supertrend', name: 'SuperTrend', params: { len: 'ATR length', mult: 'Multiplier' } },
+    { id: 'psar', name: 'Parabolic SAR', params: { step: 'Step', max: 'Max' } },
+  ] },
+  { group: 'Oscillators & volume (own pane)', items: [
+    { id: 'volume', name: 'Volume + MA20' },
+    { id: 'delta', name: 'Delta (buy − sell volume)' },
+    { id: 'cvd', name: 'CVD — cumulative volume delta' },
+    { id: 'rsi', name: 'RSI', params: { len: 'Length' } },
+    { id: 'macd', name: 'MACD', params: { fast: 'Fast', slow: 'Slow', sig: 'Signal' } },
+    { id: 'stoch', name: 'Stochastic', params: { k: '%K', d: '%D', smooth: 'Smooth' } },
+    { id: 'atr', name: 'ATR (volatility)', params: { len: 'Length' } },
+    { id: 'adx', name: 'ADX / DMI (trend strength)', params: { len: 'Length' } },
+    { id: 'cci', name: 'CCI', params: { len: 'Length' } },
+    { id: 'mfi', name: 'Money Flow Index', params: { len: 'Length' } },
+    { id: 'willr', name: 'Williams %R', params: { len: 'Length' } },
+    { id: 'obv', name: 'On-Balance Volume' },
+  ] },
+  { group: 'Order flow', items: [
+    { id: 'profile', name: 'Volume Profile (POC · VAH · VAL)' },
+    { id: 'bigtrades', name: 'Big trades (bubbles)' },
+    { id: 'imbalance', name: 'Footprint imbalances (diagonal + stacked)' },
+  ] },
+  { group: 'Smart Money Concepts', items: [
+    { id: 'smcStructure', name: 'Market structure — BOS / CHoCH' },
+    { id: 'smcOB', name: 'Order Blocks (grey when mitigated)' },
+    { id: 'smcFVG', name: 'Fair Value Gaps' },
+    { id: 'smcLiq', name: 'Liquidity — EQH / EQL + sweeps' },
+    { id: 'smcPD', name: 'Premium / Discount zones' },
+    { id: 'smcSwings', name: 'Swing labels — HH / HL / LH / LL' },
+  ] },
+];
+
+const QUICK = [
+  { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
+  { id: 'rsi', label: 'RSI' }, { id: 'macd', label: 'MACD' }, { id: 'profile', label: 'Profile' },
+  { id: 'imbalance', label: 'Imbalance' }, { id: 'bigtrades', label: 'Big trades' },
+  { id: 'smc', label: 'SMC', group: ['smcStructure', 'smcOB', 'smcFVG'] },
+];
+
+const PALETTES = {
+  gr: { name: 'Green / Red', up: '#22c55e', down: '#ef4444' },
+  bo: { name: 'Blue / Orange (colour-blind safe)', up: '#3b82f6', down: '#f59e0b' },
+  tp: { name: 'Teal / Pink', up: '#14b8a6', down: '#ec4899' },
+};
+
+function deepMerge(base, over) {
+  const out = Array.isArray(base) ? base.slice() : { ...base };
+  if (!over || typeof over !== 'object') return out;
+  for (const k of Object.keys(over)) {
+    if (base && typeof base[k] === 'object' && base[k] !== null && !Array.isArray(base[k])) out[k] = deepMerge(base[k], over[k]);
+    else if (base && k in base) out[k] = over[k];
+  }
+  return out;
+}
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+class App {
+  constructor() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { saved = null; }
+    this.st = deepMerge(JSON.parse(JSON.stringify(DEFAULTS)), saved);
+    this.provider = null; this.calc = null; this.smc = null; this.dirty = true;
+    this.lastCalcVersion = -1; this.lastCalcAt = 0; this.lastPanelAt = 0; this.sideTab = 'insights';
+    this.applyTheme();
+    this.chart = new Chart($('#chart'), this);
+    this.buildToolbar();
+    this.bindSide();
+    this.startProvider();
+    const loop = () => { this.tick(); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+    setInterval(() => { this.dirty = true; }, 1000); // bar countdown
+  }
+
+  save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(this.st)); } catch (e) { /* private mode */ } }
+
+  /* ---------- theme ---------- */
+  applyTheme() {
+    document.body.dataset.theme = this.st.theme;
+    const cs = getComputedStyle(document.body), v = n => cs.getPropertyValue(n).trim();
+    const pal = PALETTES[this.st.palette] || PALETTES.gr, light = this.st.theme === 'light';
+    for (const [k, val] of [['--up', pal.up], ['--dn', pal.down], ['--up-c', pal.up], ['--dn-c', pal.down]]) document.body.style.setProperty(k, val);
+    this.colors = {
+      bg: v('--chart-bg'), grid: v('--grid'), gridStrong: v('--grid-strong'), border: v('--border'),
+      text: v('--text'), muted: v('--muted'), mutedHex: v('--muted-hex'), cross: v('--muted'),
+      crossBg: light ? '#1f2937' : '#e5e7eb', crossText: light ? '#fff' : '#0b0e14',
+      accent: v('--accent'), accentHex: v('--accent'),
+      up: pal.up, down: pal.down,
+      upText: pal.up, downText: pal.down,
+      fvgUp: light ? '#0ea5e9' : '#38bdf8', fvgDown: light ? '#c026d3' : '#e879f9',
+      ind: {
+        ema1: '#f5b83d', ema2: '#38bdf8', sma1: '#a78bfa', sma2: '#f472b6', vwap: '#fb923c', bb: '#94a3b8',
+        keltner: '#2dd4bf', donchian: '#818cf8', tenkan: '#38bdf8', kijun: '#f43f5e', psar: light ? '#334155' : '#e2e8f0',
+        cvd: '#38bdf8', rsi: '#a78bfa', atr: '#f5b83d',
+      },
+    };
+    document.title = this.st.brand + ' — trading terminal';
+    const bn = $('#brandName'); if (bn) bn.textContent = this.st.brand;
+    this.dirty = true;
+  }
+
+  /* ---------- provider ---------- */
+  symbolLabel() {
+    if (this.st.source === 'demo') return (DEMO_SYMBOLS[this.st.demoSymbol] || DEMO_SYMBOLS.GC).label;
+    return BINANCE_SYMBOLS[this.st.symbol] || this.st.symbol;
+  }
+  get priceDec() { return this.provider ? this.provider.priceDec : 2; }
+  setStatus(kind, text) {
+    const el = $('#status'); el.className = 'status ' + kind; el.querySelector('span').textContent = text;
+  }
+  startProvider() {
+    if (this.provider) this.provider.stop();
+    this.calc = null; this.smc = null; this.lastCalcVersion = -1; this.chart.lastN = 0;
+    this.chart.resetView(this.st.mode === 'footprint' ? 90 : 8);
+    const onData = () => { this.dirty = true; };
+    const onStatus = (k, t) => this.setStatus(k, t);
+    if (this.st.source === 'demo') {
+      this.provider = new DemoProvider(this.st.demoSymbol, this.st.tf, onData, onStatus);
+      this.provider.series.setBigPct(this.st.bigPct / 100);
+      this.provider.start();
+    } else {
+      const p = new BinanceProvider(this.st.symbol, this.st.tf, onData, onStatus);
+      p.series.setBigPct(this.st.bigPct / 100);
+      this.provider = p; this.loadingText = 'Loading ' + this.st.symbol + ' from Binance…';
+      p.start().catch(err => {
+        if (this.provider !== p) return;
+        console.error(err);
+        this.toast(`Couldn't reach Binance (${err.message || err}). Switched to the demo market.`);
+        this.st.source = 'demo'; this.save(); this.syncToolbar(); this.startProvider();
+      });
+    }
+    this.dirty = true;
+  }
+
+  /* ---------- calculations ---------- */
+  compute() {
+    const s = this.provider && this.provider.series; if (!s || !s.bars.length) return;
+    const b = s.bars.filter(x => isFinite(x.o));
+    if (b.length !== s.bars.length) return; // a bar is mid-construction
+    const I = this.st.ind, c = b.map(x => x.c);
+    const vol = b.map(x => x.v);
+    this.calc = {
+      ema1: TA.ema(c, +I.ema1.len), ema2: TA.ema(c, +I.ema2.len), sma1: TA.sma(c, +I.sma1.len), sma2: TA.sma(c, +I.sma2.len),
+      ema50: TA.ema(c, 50), ema200: TA.ema(c, 200),
+      bb: TA.bollinger(b, +I.bb.len, +I.bb.mult), keltner: TA.keltner(b, +I.keltner.len, +I.keltner.mult),
+      donchian: TA.donchian(b, +I.donchian.len), vwap: TA.vwap(b),
+      ichimoku: TA.ichimoku(b, +I.ichimoku.t, +I.ichimoku.k, +I.ichimoku.s),
+      psar: TA.psar(b, +I.psar.step, +I.psar.max), supertrend: TA.supertrend(b, +I.supertrend.len, +I.supertrend.mult),
+      volSma: TA.sma(vol, 20), delta: TA.delta(b), cvd: TA.cvd(b),
+      rsi: TA.rsi(b, +I.rsi.len), macd: TA.macd(b, +I.macd.fast, +I.macd.slow, +I.macd.sig),
+      stoch: TA.stoch(b, +I.stoch.k, +I.stoch.d, +I.stoch.smooth), atr: TA.atr(b, +I.atr.len),
+      adx: TA.adx(b, +I.adx.len), cci: TA.cci(b, +I.cci.len), obv: TA.obv(b), mfi: TA.mfi(b, +I.mfi.len), willr: TA.willr(b, +I.willr.len),
+    };
+    this.smc = SMC.compute(b, Math.max(2, +this.st.swingLen), this.calc.atr);
+  }
+  activeSubPanes() { return SUB_PANES.filter(id => this.st.ind[id].on); }
+
+  tick() {
+    const s = this.provider && this.provider.series;
+    const now = performance.now();
+    if (s && s.version !== this.lastCalcVersion && now - this.lastCalcAt > 250) {
+      this.lastCalcVersion = s.version; this.lastCalcAt = now; this.compute(); this.dirty = true;
+    }
+    if (this.dirty) {
+      this.dirty = false; this.chart.render();
+      $('#liveBtn').classList.toggle('show', this.chart.offset > 2);
+    }
+    if (now - this.lastPanelAt > 500) { this.lastPanelAt = now; this.renderSide(); }
+  }
+
+  /* ---------- toolbar ---------- */
+  buildToolbar() {
+    const src = $('#source');
+    src.onchange = () => { this.st.source = src.value; this.save(); this.syncToolbar(); this.startProvider(); };
+    $('#symbol').onchange = e => {
+      const v = e.target.value;
+      if (v === '__custom') {
+        const s = (prompt('Binance spot symbol (e.g. LINKUSDT, ETHBTC):', '') || '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{5,20}$/.test(s)) { this.syncToolbar(); return; }
+        this.st.symbol = s;
+      } else if (this.st.source === 'demo') this.st.demoSymbol = v; else this.st.symbol = v;
+      this.save(); this.syncToolbar(); this.startProvider();
+    };
+    $('#tfSeg').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      this.st.tf = b.dataset.tf; this.save(); this.syncToolbar(); this.startProvider();
+    };
+    $('#modeSeg').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      this.st.mode = b.dataset.mode; this.save(); this.syncToolbar();
+      this.chart.resetView(this.st.mode === 'footprint' ? 90 : 8);
+      if (this.st.mode === 'footprint' && this.st.source === 'binance' && this.st.tf !== '1m')
+        this.toast('Footprint needs tick data: on Binance only the most recent bars have it — 1m works best.');
+    };
+    const chips = $('#chips');
+    chips.innerHTML = QUICK.map(q => `<button data-id="${q.id}">${q.label}</button>`).join('');
+    chips.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const q = QUICK.find(x => x.id === b.dataset.id);
+      if (q.group) { const on = !q.group.every(id => this.st.ind[id].on); q.group.forEach(id => { this.st.ind[id].on = on; }); }
+      else this.st.ind[q.id].on = !this.st.ind[q.id].on;
+      this.save(); this.syncToolbar(); this.dirty = true;
+    };
+    $('#btnIndicators').onclick = () => this.openIndicators();
+    $('#btnSettings').onclick = () => this.openSettings();
+    $('#liveBtn').onclick = () => this.chart.resetView();
+    $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) this.closeModal(); });
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') this.closeModal(); });
+    this.syncToolbar();
+  }
+  syncToolbar() {
+    $('#source').value = this.st.source;
+    const sym = $('#symbol');
+    if (this.st.source === 'demo') {
+      sym.innerHTML = Object.entries(DEMO_SYMBOLS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+      sym.value = this.st.demoSymbol;
+    } else {
+      const list = { ...BINANCE_SYMBOLS }; if (!list[this.st.symbol]) list[this.st.symbol] = this.st.symbol;
+      sym.innerHTML = Object.entries(list).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('') + '<option value="__custom">Other symbol…</option>';
+      sym.value = this.st.symbol;
+    }
+    document.querySelectorAll('#tfSeg button').forEach(b => b.classList.toggle('on', b.dataset.tf === this.st.tf));
+    document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === this.st.mode));
+    document.querySelectorAll('#chips button').forEach(b => {
+      const q = QUICK.find(x => x.id === b.dataset.id);
+      b.classList.toggle('on', q.group ? q.group.some(id => this.st.ind[id].on) : this.st.ind[q.id].on);
+    });
+  }
+
+  /* ---------- modals ---------- */
+  openModal(title, html, onInput) {
+    const m = $('#modal');
+    m.querySelector('.modal-title').textContent = title;
+    const body = m.querySelector('.modal-body'); body.innerHTML = html;
+    body.oninput = body.onchange = onInput;
+    m.classList.remove('hidden');
+  }
+  closeModal() { $('#modal').classList.add('hidden'); }
+  openIndicators() {
+    const I = this.st.ind;
+    const html = IND_META.map(g => `<h4>${g.group}</h4>` + g.items.map(it => `
+      <div class="ind-row">
+        <label class="check"><input type="checkbox" data-ind="${it.id}" ${I[it.id].on ? 'checked' : ''}><span>${it.name}</span></label>
+        <div class="params">${Object.entries(it.params || {}).map(([k, lab]) => `
+          <label>${lab}<input type="number" step="any" min="0" data-ind="${it.id}" data-p="${k}" value="${I[it.id][k]}"></label>`).join('')}</div>
+      </div>`).join('')).join('') +
+      `<div class="modal-foot"><button class="ghost" data-reset>Reset indicators</button><button data-close>Done</button></div>`;
+    this.openModal('Indicators', html, e => {
+      const el = e.target, id = el.dataset.ind; if (!id) return;
+      if (el.dataset.p) { const v = parseFloat(el.value); if (!(v > 0)) return; I[id][el.dataset.p] = v; }
+      else I[id].on = el.checked;
+      this.save(); this.syncToolbar(); this.lastCalcVersion = -1; this.dirty = true;
+    });
+    $('#modal [data-reset]').onclick = () => {
+      this.st.ind = JSON.parse(JSON.stringify(DEFAULTS.ind)); this.save(); this.syncToolbar(); this.lastCalcVersion = -1; this.openIndicators();
+    };
+  }
+  openSettings() {
+    const st = this.st;
+    const opt = (list, cur) => Object.entries(list).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v}</option>`).join('');
+    const html = `
+      <div class="form">
+        <label>Name shown in the header<input type="text" data-k="brand" maxlength="40" value="${esc(st.brand)}"></label>
+        <label>Theme<select data-k="theme">${opt({ dark: 'Dark', dim: 'Dim', light: 'Light' }, st.theme)}</select></label>
+        <label>Candle colours<select data-k="palette">${opt(Object.fromEntries(Object.entries(PALETTES).map(([k, v]) => [k, v.name])), st.palette)}</select></label>
+        <label>Time zone<select data-k="tz">${opt({ local: 'My local time', utc: 'UTC' }, st.tz)}</select></label>
+        <label>Imbalance ratio (footprint)<input type="number" min="1.5" max="10" step="0.5" data-k="imbRatio" value="${st.imbRatio}"></label>
+        <label>Big trade = top percentile<input type="number" min="90" max="99.9" step="0.1" data-k="bigPct" value="${st.bigPct}"></label>
+        <label>SMC swing length (bars each side)<input type="number" min="2" max="20" step="1" data-k="swingLen" value="${st.swingLen}"></label>
+      </div>
+      <p class="hint">Settings are saved in this browser (localStorage). To change the logo, replace <code>assets/logo.svg</code>.</p>
+      <div class="modal-foot"><button class="ghost" data-resetall>Reset everything</button><button data-close>Done</button></div>`;
+    this.openModal('Settings', html, e => {
+      const el = e.target, k = el.dataset.k; if (!k) return;
+      let v = el.value;
+      if (el.type === 'number') { v = parseFloat(v); if (!isFinite(v)) return; }
+      st[k] = v; this.save();
+      if (k === 'theme' || k === 'palette' || k === 'brand') this.applyTheme();
+      if (k === 'bigPct' && this.provider) this.provider.series.setBigPct(v / 100);
+      this.lastCalcVersion = -1; this.dirty = true;
+    });
+    $('#modal [data-resetall]').onclick = () => {
+      if (!confirm('Reset all settings and indicators to defaults?')) return;
+      this.st = JSON.parse(JSON.stringify(DEFAULTS)); this.save(); this.applyTheme(); this.syncToolbar(); this.closeModal(); this.startProvider();
+    };
+  }
+  toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(this._toastT); this._toastT = setTimeout(() => t.classList.remove('show'), 6000);
+  }
+
+  /* ---------- side panel ---------- */
+  bindSide() {
+    $('#sideTabs').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      this.sideTab = b.dataset.tab;
+      document.querySelectorAll('#sideTabs button').forEach(x => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.side-body').forEach(x => x.classList.toggle('hidden', x.id !== 'side-' + this.sideTab));
+      this.renderSide();
+    };
+    $('#sideToggle').onclick = () => { document.body.classList.toggle('side-collapsed'); };
+  }
+  renderSide() {
+    if (this.sideTab === 'insights') this.renderInsights();
+    else if (this.sideTab === 'tape') this.renderTape();
+  }
+  renderTape() {
+    const s = this.provider && this.provider.series, el = $('#side-tape');
+    if (!s) return;
+    const dec = this.priceDec, rows = s.tape.slice(-80).reverse();
+    const fmtT = t => { const p = this.chart.dateParts(t); return `${pad2(p.h)}:${pad2(p.m)}:${pad2(p.s)}`; };
+    el.innerHTML = `<div class="tape-head"><span>Time</span><span>Price</span><span>Size</span></div>` +
+      (rows.length ? rows.map(r => `<div class="tape-row ${r.isBuy ? 'buy' : 'sell'} ${r.big ? 'big' : ''}"><span>${fmtT(r.t)}</span><span>${fmtNum(r.price, dec)}</span><span>${fmtVol(r.qty)}${r.big ? ' ●' : ''}</span></div>`).join('')
+        : '<p class="muted pad">Waiting for trades…</p>') +
+      `<p class="muted pad small">● = big trade (top ${100 - this.st.bigPct < 1 ? (100 - this.st.bigPct).toFixed(1) : (100 - this.st.bigPct).toFixed(0)}% by size, threshold ${fmtVol(s.bigThr)}).</p>`;
+  }
+  renderInsights() {
+    const el = $('#side-insights'), s = this.provider && this.provider.series, c = this.calc, smc = this.smc;
+    if (!s || !s.bars.length || !c) { el.innerHTML = '<p class="muted pad">Loading…</p>'; return; }
+    const b = s.bars, n = b.length - 1, last = b[n], dec = this.priceDec;
+    const up = this.colors.upText, dn = this.colors.downText;
+    const tag = (txt, dir) => `<b style="color:${dir > 0 ? up : dir < 0 ? dn : 'var(--muted)'}">${txt}</b>`;
+    const first = b[0], chg = (last.c - first.c) / first.c * 100;
+    const signals = [];
+    const add = (name, dir, txt) => signals.push({ name, dir, txt });
+
+    // trend
+    const e1 = c.ema1[n], e2 = c.ema2[n];
+    if (isFinite(e1) && isFinite(e2)) add(`EMA ${this.st.ind.ema1.len}/${this.st.ind.ema2.len}`, e1 > e2 ? 1 : -1, e1 > e2 ? 'fast above slow' : 'fast below slow');
+    if (isFinite(c.ema200[n])) add('EMA 200', last.c > c.ema200[n] ? 1 : -1, last.c > c.ema200[n] ? 'price above' : 'price below');
+    if (isFinite(c.vwap.vwap[n])) add('VWAP', last.c > c.vwap.vwap[n] ? 1 : -1, last.c > c.vwap.vwap[n] ? 'price above' : 'price below');
+    if (isFinite(c.supertrend.dir[n])) add('SuperTrend', c.supertrend.dir[n], c.supertrend.dir[n] === 1 ? 'up-trend' : 'down-trend');
+    if (isFinite(c.macd.hist[n])) add('MACD', c.macd.hist[n] > 0 ? 1 : -1, c.macd.hist[n] > 0 ? 'above signal' : 'below signal');
+    const r = c.rsi[n];
+    if (isFinite(r)) add('RSI', r > 70 ? -1 : r < 30 ? 1 : r > 50 ? 1 : -1, `${r.toFixed(1)} ${r > 70 ? '— overbought' : r < 30 ? '— oversold' : r > 50 ? '— bullish side' : '— bearish side'}`);
+    const sk = c.stoch.k[n];
+    if (isFinite(sk)) add('Stochastic', sk > 80 ? -1 : sk < 20 ? 1 : 0, `${sk.toFixed(1)} ${sk > 80 ? '— overbought' : sk < 20 ? '— oversold' : ''}`);
+    if (isFinite(c.ichimoku.spanA[n]) && isFinite(c.ichimoku.spanB[n])) {
+      const top = Math.max(c.ichimoku.spanA[n], c.ichimoku.spanB[n]), bot = Math.min(c.ichimoku.spanA[n], c.ichimoku.spanB[n]);
+      add('Ichimoku', last.c > top ? 1 : last.c < bot ? -1 : 0, last.c > top ? 'above cloud' : last.c < bot ? 'below cloud' : 'inside cloud');
+    }
+    if (isFinite(c.psar.dir[n])) add('Parabolic SAR', c.psar.dir[n], c.psar.dir[n] === 1 ? 'dots below price' : 'dots above price');
+    // order flow
+    let cvdSlope = 0; if (n > 10) cvdSlope = c.cvd[n] - c.cvd[n - 10];
+    add('CVD (10 bars)', cvdSlope > 0 ? 1 : cvdSlope < 0 ? -1 : 0, cvdSlope > 0 ? 'buyers pushing' : 'sellers pushing');
+    if (smc && smc.trend) add('Market structure', smc.trend, smc.trend === 1 ? 'bullish' : 'bearish');
+
+    const score = signals.reduce((a, x) => a + x.dir, 0), total = signals.length || 1;
+    const pct = Math.round((score / total + 1) * 50);
+    const bias = score > total * 0.25 ? ['Bullish lean', 1] : score < -total * 0.25 ? ['Bearish lean', -1] : ['Mixed / neutral', 0];
+
+    const adx = c.adx.adx[n], bbw = c.bb.up[n] - c.bb.lo[n];
+    let smcHtml = '<p class="muted">Not enough bars for structure yet.</p>';
+    if (smc) {
+      const ev = smc.lastEvent;
+      const openOB = smc.obs.filter(o => !o.mitigated), openFVG = smc.fvgs.filter(g => !g.filled);
+      const near = (list, dir) => {
+        const l = list.filter(z => z.dir === dir).sort((a, z) => Math.abs((a.top + a.bot) / 2 - last.c) - Math.abs((z.top + z.bot) / 2 - last.c))[0];
+        return l ? `${fmtNum(l.bot, dec)} – ${fmtNum(l.top, dec)}` : '—';
+      };
+      let pd = '—';
+      if (smc.range) { const { hi, lo, eq } = smc.range; const pos = (last.c - lo) / (hi - lo) * 100; pd = `${last.c > eq ? tag('Premium', -1) : tag('Discount', 1)} (${pos.toFixed(0)}% of range)`; }
+      smcHtml = `
+        <div class="kv"><span>Trend</span>${smc.trend === 1 ? tag('▲ Bullish', 1) : smc.trend === -1 ? tag('▼ Bearish', -1) : tag('—', 0)}</div>
+        <div class="kv"><span>Last event</span>${ev ? `${tag(ev.type + (ev.dir === 1 ? ' ▲' : ' ▼'), ev.dir)} @ ${fmtNum(ev.price, dec)} <i class="muted">(${n - ev.i1} bars ago)</i>` : '—'}</div>
+        <div class="kv"><span>Position</span>${pd}</div>
+        <div class="kv"><span>Nearest bull OB</span>${near(openOB, 1)}</div>
+        <div class="kv"><span>Nearest bear OB</span>${near(openOB, -1)}</div>
+        <div class="kv"><span>Nearest bull FVG</span>${near(openFVG, 1)}</div>
+        <div class="kv"><span>Nearest bear FVG</span>${near(openFVG, -1)}</div>`;
+    }
+    const ps = this.chart.profileStats, dlt = (last.buy || 0) - (last.sell || 0);
+    let imbB = 0, imbS = 0;
+    if (last.fp && last.fp.size) {
+      const keys = [...last.fp.keys()].sort((a, z) => a - z), ratio = this.st.imbRatio;
+      for (let i = 0; i < keys.length; i++) {
+        const r0 = last.fp.get(keys[i]), below = last.fp.get(keys[i] - 1), above = last.fp.get(keys[i] + 1);
+        if (below && r0.ask >= ratio * Math.max(below.bid, 1e-9) && r0.ask > 0) imbB++;
+        if (above && r0.bid >= ratio * Math.max(above.ask, 1e-9) && r0.bid > 0) imbS++;
+      }
+    }
+
+    el.innerHTML = `
+      <div class="price-box">
+        <div class="muted small">${esc(this.symbolLabel())} · ${this.st.tf}</div>
+        <div class="big-price" style="color:${last.c >= last.o ? up : dn}">${fmtNum(last.c, dec)}</div>
+        <div class="small">${tag((chg >= 0 ? '+' : '') + chg.toFixed(2) + '%', chg >= 0 ? 1 : -1)} <span class="muted">over loaded range (${b.length} bars)</span></div>
+      </div>
+      <h4>Signal summary</h4>
+      <div class="meter"><div class="meter-fill" style="width:${pct}%;background:${bias[1] > 0 ? up : bias[1] < 0 ? dn : 'var(--muted)'}"></div></div>
+      <div class="kv"><span>Overall</span>${tag(bias[0], bias[1])} <i class="muted">(${signals.filter(x => x.dir > 0).length} bull · ${signals.filter(x => x.dir < 0).length} bear)</i></div>
+      ${signals.map(x => `<div class="kv"><span>${x.name}</span>${tag(x.dir > 0 ? '▲' : x.dir < 0 ? '▼' : '•', x.dir)} <span>${x.txt}</span></div>`).join('')}
+      <h4>Volatility & strength</h4>
+      <div class="kv"><span>ATR ${this.st.ind.atr.len}</span>${fmtNum(c.atr[n], dec)}</div>
+      <div class="kv"><span>ADX</span>${isFinite(adx) ? adx.toFixed(1) + (adx > 25 ? ' — trending' : ' — ranging') : '—'}</div>
+      <div class="kv"><span>BB width</span>${isFinite(bbw) ? fmtNum(bbw, dec) : '—'}</div>
+      <h4>Market structure (SMC)</h4>${smcHtml}
+      <h4>Order flow</h4>
+      <div class="kv"><span>Last bar delta</span>${tag((dlt >= 0 ? '+' : '') + fmtVol(dlt), dlt >= 0 ? 1 : -1)}</div>
+      <div class="kv"><span>CVD (10 bars)</span>${tag((cvdSlope >= 0 ? '+' : '') + fmtVol(cvdSlope), cvdSlope >= 0 ? 1 : -1)}</div>
+      <div class="kv"><span>Imbalances (last bar)</span>${last.fp ? `Buy ${tag(imbB, 1)} / Sell ${tag(imbS, -1)}` : '<i class="muted">no tick data</i>'}</div>
+      ${ps ? `<div class="kv"><span>Profile POC</span>${fmtNum(ps.poc, dec)}</div><div class="kv"><span>Value area</span>${fmtNum(ps.val, dec)} – ${fmtNum(ps.vah, dec)}</div>` : ''}
+      <div class="kv"><span>Big trades seen</span>${s.bigTrades.length} <i class="muted">(≥ ${fmtVol(s.bigThr)})</i></div>
+      <p class="disclaimer">Educational tool. The summary counts indicator states — it is not a trade signal or financial advice.</p>`;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => { window.app = new App(); });
