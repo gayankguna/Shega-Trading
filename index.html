@@ -6,7 +6,7 @@
   <title>Pulse Terminal — trading terminal</title>
   <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=8">
+  <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body data-theme="dark">
   <header class="toolbar">
@@ -17,6 +17,7 @@
 
     <select id="source" title="Data source">
       <option value="binance">Binance · live crypto</option>
+      <option value="mt5">MT5 · my broker (bridge)</option>
       <option value="demo">Demo market · offline</option>
     </select>
     <select id="symbol" title="Symbol"></select>
@@ -75,6 +76,15 @@
           <li><b>Keys</b> — ← → pan, + − zoom, Home = live</li>
         </ul>
         <p>The <b>− + ↕− ↕+ ⟲</b> buttons at the bottom-left of the chart zoom time in/out, stretch prices, and reset.</p>
+        <h4>MT5 — your broker's prices</h4>
+        <p>Choose <b>MT5 · my broker (bridge)</b> in the source menu to see the exact prices of the MT5 on <b>this PC</b>.</p>
+        <ul>
+          <li>Download the <code>mt5-bridge</code> folder from the GitHub repo (needs Python for Windows).</li>
+          <li>Keep MT5 open and logged in, then double-click <code>start-bridge.bat</code> (or <code>start-bridge-exness.bat</code>). Leave its window open.</li>
+          <li>Pick your symbol from the list — it shows your Market Watch (e.g. <code>XAUUSD</code>, <code>XAUUSDm</code>).</li>
+          <li>If the browser asks to allow access to devices on your local network, click Allow — that is the bridge on your own PC.</li>
+        </ul>
+        <p class="muted">The bridge is read-only: it never places orders. Forex ticks have no buyer/seller side, so delta and footprint are estimated with the tick rule (rising price = buying).</p>
         <h4>Trading signal</h4>
         <p>The <b>Signal</b> tab combines only the indicators you have switched on. Each one votes up, down or neutral on the last <b>closed</b> candle. When enough agree (default 60%) you get <b>BUY</b> or <b>SELL</b>, otherwise <b>WAIT</b>. Stop-loss and take-profit are suggested from ATR, and the tab shows how the same rules did on the loaded history. Volume, Profile, Big trades and Imbalance don't vote. Educational only — not financial advice.</p>
         <h4>Drawing tools</h4>
@@ -118,12 +128,12 @@
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="js/indicators.js?v=8"></script>
-  <script src="js/smc.js?v=8"></script>
-  <script src="js/signals.js?v=8"></script>
-  <script src="js/data.js?v=8"></script>
-  <script src="js/chart.js?v=8"></script>
-  <script src="js/drawings.js?v=8"></script>
-  <script src="js/app.js?v=8"></script>
+  <script src="js/indicators.js?v=9"></script>
+  <script src="js/smc.js?v=9"></script>
+  <script src="js/signals.js?v=9"></script>
+  <script src="js/data.js?v=9"></script>
+  <script src="js/chart.js?v=9"></script>
+  <script src="js/drawings.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>

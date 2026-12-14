@@ -55,6 +55,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px s
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .status.live i { background: var(--up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 25%, transparent); }
 .status.demo i { background: var(--accent); }
+.status.error i { background: var(--down); }
 .status.connecting i { background: var(--accent); animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
 

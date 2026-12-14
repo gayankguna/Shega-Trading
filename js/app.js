@@ -5,7 +5,7 @@ const STORE_KEY = 'pulse.settings.v1';
 
 const DEFAULTS = {
   source: 'binance', symbol: 'XAUUSDT', demoSymbol: 'GC', tf: '1m', mode: 'candles',
-  alignSpot: true, metalOffset: 0,
+  alignSpot: true, metalOffset: 0, mt5Symbol: 'XAUUSD', mt5Port: 8777,
   sig: { th: 60, minVotes: 3, sl: 1.5, tp: 3, show: true, alert: false },
   theme: 'dark', palette: 'gr', imbRatio: 3, bigPct: 99, swingLen: 5, tz: 'local', brand: 'Pulse Terminal',
   ind: {
@@ -147,6 +147,7 @@ class App {
   /* ---------- provider ---------- */
   symbolLabel() {
     if (this.st.source === 'demo') return (DEMO_SYMBOLS[this.st.demoSymbol] || DEMO_SYMBOLS.GC).label;
+    if (this.st.source === 'mt5') return this.st.mt5Symbol + ' (MT5)';
     return BINANCE_SYMBOLS[this.st.symbol] || this.st.symbol;
   }
   get priceDec() { return this.provider ? this.provider.priceDec : 2; }
@@ -157,10 +158,26 @@ class App {
     if (this.provider) this.provider.stop();
     this.calc = null; this.smc = null; this.sig = null; this.alertPrimed = false; this.lastCalcVersion = -1; this.chart.lastN = 0;
     this.chart.resetView(this.st.mode === 'footprint' ? 90 : 8);
-    this.draw.setSymbol(this.st.source === 'demo' ? 'demo:' + this.st.demoSymbol : 'binance:' + this.st.symbol);
+    const src = this.st.source;
+    this.draw.setSymbol(src === 'demo' ? 'demo:' + this.st.demoSymbol : src === 'mt5' ? 'mt5:' + this.st.mt5Symbol : 'binance:' + this.st.symbol);
     const onData = () => { this.dirty = true; };
     const onStatus = (k, t) => this.setStatus(k, t);
-    if (this.st.source === 'demo') {
+    if (src === 'mt5') {
+      const p = new MT5Provider(this.st.mt5Symbol, this.st.tf, onData, onStatus, { port: this.st.mt5Port });
+      p.series.setBigPct(this.st.bigPct / 100);
+      this.provider = p; this.loadingText = 'Loading ' + this.st.mt5Symbol + ' from MT5…';
+      p.start().catch(err => {
+        if (this.provider !== p) return;
+        console.warn(err);
+        const down = /fetch|network|load failed/i.test(String(err.message || err));
+        this.setStatus('error', down ? 'MT5 bridge not running' : 'MT5: ' + (err.message || err));
+        this.loadingText = down
+          ? 'MT5 bridge not running on this PC — start mt5-bridge (see Help tab), then pick the source again.'
+          : 'MT5: ' + (err.message || err);
+        this.toast(down ? 'Start the MT5 bridge on this PC first (Help tab → MT5).' : 'MT5: ' + (err.message || err));
+      });
+      this.refreshMt5Symbols();
+    } else if (src === 'demo') {
       this.provider = new DemoProvider(this.st.demoSymbol, this.st.tf, onData, onStatus);
       this.provider.series.setBigPct(this.st.bigPct / 100);
       this.provider.start();
@@ -248,7 +265,12 @@ class App {
     src.onchange = () => { this.st.source = src.value; this.save(); this.syncToolbar(); this.startProvider(); };
     $('#symbol').onchange = e => {
       const v = e.target.value;
-      if (v === '__custom') {
+      if (v === '__custom' && this.st.source === 'mt5') {
+        const s = (prompt('MT5 symbol exactly as in your Market Watch (e.g. XAUUSD, XAUUSDm, GOLD, EURUSD):', this.st.mt5Symbol) || '').trim();
+        if (!/^[\w.#+\-]{2,30}$/.test(s)) { this.syncToolbar(); return; }
+        this.st.mt5Symbol = s;
+      } else if (this.st.source === 'mt5') this.st.mt5Symbol = v;
+      else if (v === '__custom') {
         const s = (prompt('Binance spot symbol (e.g. LINKUSDT, ETHBTC):', '') || '').trim().toUpperCase();
         if (!/^[A-Z0-9]{5,20}$/.test(s)) { this.syncToolbar(); return; }
         this.st.symbol = s;
@@ -292,12 +314,24 @@ class App {
     window.addEventListener('keydown', e => { if (e.key === 'Escape') this.closeModal(); });
     this.syncToolbar();
   }
+  refreshMt5Symbols() { // fill the symbol list from the MT5 Market Watch
+    MT5Provider.symbols(this.st.mt5Port).then(list => {
+      if (!Array.isArray(list)) return;
+      this.mt5Symbols = list;
+      if (this.st.source === 'mt5') this.syncToolbar();
+    }).catch(() => {});
+  }
   syncToolbar() {
     $('#source').value = this.st.source;
     const sym = $('#symbol');
     if (this.st.source === 'demo') {
       sym.innerHTML = Object.entries(DEMO_SYMBOLS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
       sym.value = this.st.demoSymbol;
+    } else if (this.st.source === 'mt5') {
+      const list = (this.mt5Symbols || []).map(s => [s.name, s.description ? `${s.name} — ${s.description}` : s.name]);
+      if (!list.some(([k]) => k === this.st.mt5Symbol)) list.unshift([this.st.mt5Symbol, this.st.mt5Symbol]);
+      sym.innerHTML = list.map(([k, v]) => `<option value="${esc(k)}">${esc(v.slice(0, 40))}</option>`).join('') + '<option value="__custom">Other MT5 symbol…</option>';
+      sym.value = this.st.mt5Symbol;
     } else {
       const list = { ...BINANCE_SYMBOLS }; if (!list[this.st.symbol]) list[this.st.symbol] = this.st.symbol;
       sym.innerHTML = Object.entries(list).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('') + '<option value="__custom">Other symbol…</option>';
@@ -350,6 +384,7 @@ class App {
         <label>Time zone<select data-k="tz">${opt({ local: 'My local time', utc: 'UTC' }, st.tz)}</select></label>
         <label>Gold / silver price<select data-k="alignSpot">${opt({ true: 'Match spot XAUUSD (like TradingView)', false: 'Raw Binance contract price' }, String(st.alignSpot))}</select></label>
         <label>Extra offset to match my broker ($)<input type="number" step="0.01" min="-50" max="50" data-k="metalOffset" value="${st.metalOffset}"></label>
+        <label>MT5 bridge port (default 8777)<input type="number" step="1" min="1024" max="65535" data-k="mt5Port" value="${st.mt5Port}"></label>
         <label>Imbalance ratio (footprint)<input type="number" min="1.5" max="10" step="0.5" data-k="imbRatio" value="${st.imbRatio}"></label>
         <label>Big trade = top percentile<input type="number" min="90" max="99.9" step="0.1" data-k="bigPct" value="${st.bigPct}"></label>
         <label>SMC swing length (bars each side)<input type="number" min="2" max="20" step="1" data-k="swingLen" value="${st.swingLen}"></label>
@@ -362,7 +397,7 @@ class App {
       if (el.type === 'number') { v = parseFloat(v); if (!isFinite(v)) return; }
       if (k === 'alignSpot') v = v === 'true';
       st[k] = v; this.save();
-      if (k === 'alignSpot' || k === 'metalOffset') { clearTimeout(this._restartT); this._restartT = setTimeout(() => this.startProvider(), 600); }
+      if (k === 'alignSpot' || k === 'metalOffset' || k === 'mt5Port') { clearTimeout(this._restartT); this._restartT = setTimeout(() => this.startProvider(), 600); }
       if (k === 'theme' || k === 'palette' || k === 'brand') this.applyTheme();
       if (k === 'bigPct' && this.provider) this.provider.series.setBigPct(v / 100);
       this.lastCalcVersion = -1; this.dirty = true;

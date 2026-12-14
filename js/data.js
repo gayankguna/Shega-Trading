@@ -122,6 +122,89 @@ class DemoProvider {
   stop() { clearInterval(this.timer); }
 }
 
+/* ---------------- MT5 provider (via mt5-bridge/mt5_bridge.py on this computer) ----------------
+   Candles are your broker's exact MT5 bars (Bid prices). Forex / CFD ticks carry no buyer/seller
+   side, so delta, footprint and the tape use the tick rule: a rising Bid counts as buying. */
+class MT5Provider {
+  constructor(symbol, tf, onData, onStatus, opts) {
+    this.symbol = symbol; this.tf = tf; this.onData = onData; this.onStatus = onStatus;
+    this.base = `http://127.0.0.1:${(opts && +opts.port) || 8777}`;
+    this.series = new Series(tf, 0.01); this.priceDec = 2; this.stopped = false;
+    this.lastMs = 0; this.lastBid = NaN; this.lastDir = 1; this.busy = false; this.timers = [];
+  }
+  async get(path) {
+    const r = await fetch(this.base + path, { cache: 'no-store' });
+    const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status }));
+    if (!r.ok || (j && j.error)) throw new Error(j.error || r.status);
+    return j;
+  }
+  addTick(x, ohlc) { // x = [ms, bid, ask, last, volume, flags]
+    const [ms, bid, , last] = x, price = last > 0 ? last : bid;
+    if (!(price > 0)) return false;
+    if (price > this.lastBid) this.lastDir = 1; else if (price < this.lastBid) this.lastDir = -1;
+    this.lastBid = price;
+    this.series.addTrade(ms, price, x[4] > 0 ? x[4] : 1, this.lastDir > 0, { ohlc });
+    this.lastMs = Math.max(this.lastMs, ms);
+    return true;
+  }
+  setBar(k) { // k = [ms, o, h, l, c, tickVol, realVol]
+    const s = this.series, b = s.barFor(k[0]); if (!b) return;
+    const v = k[6] > 0 ? k[6] : k[5], share = b.buy + b.sell > 0 ? b.buy / (b.buy + b.sell) : 0.5;
+    b.o = k[1]; b.h = k[2]; b.l = k[3]; b.c = k[4]; b.v = v; b.buy = v * share; b.sell = v - b.buy; b.n = Math.max(b.n, 1);
+  }
+  async start() {
+    this.onStatus('connecting', 'Connecting to MT5 bridge…');
+    const st = await this.get('/status');
+    const inf = await this.get('/info?symbol=' + encodeURIComponent(this.symbol));
+    this.priceDec = inf.digits;
+    const kl = await this.get(`/rates?symbol=${encodeURIComponent(this.symbol)}&tf=${this.tf}&count=1000`);
+    if (this.stopped) return;
+    if (!kl.length) throw new Error('No bars for ' + this.symbol);
+    this.series.setTick(Math.max(inf.tick_size || inf.point, tickForPrice(kl[kl.length - 1][4])));
+    for (const k of kl) {
+      const v = k[6] > 0 ? k[6] : k[5];
+      this.series.bars.push({ t: k[0], o: k[1], h: k[2], l: k[3], c: k[4], v, buy: v / 2, sell: v / 2, n: 1, fp: null });
+    }
+    // recent ticks (last ~3 hours) → footprint rows, tape and estimated buy / sell split of those bars
+    try {
+      const tk = await this.get(`/ticks?symbol=${encodeURIComponent(this.symbol)}&count=20000`);
+      // ticks newer than MT5's last bar build the missing candles (MT5 can lag while it syncs history)
+      const fillFrom = kl[kl.length - 1][0] + this.series.ms;
+      for (const x of tk) this.addTick(x, x[0] >= fillFrom);
+      for (const b of this.series.bars) if (b.fp) {
+        let a = 0, d = 0; for (const r of b.fp.values()) { a += r.ask; d += r.bid; }
+        if (a + d > 0) { b.buy = b.v * a / (a + d); b.sell = b.v - b.buy; }
+      }
+    } catch (e) { console.warn('MT5 ticks failed', e); }
+    if (this.stopped) return;
+    this.label = `Live · MT5 · ${st.server || st.company || 'terminal'}`;
+    this.onStatus('live', this.label);
+    this.onData();
+    this.timers.push(setInterval(() => this.poll(), 300), setInterval(() => this.syncBars(), 2500));
+  }
+  async poll() {
+    if (this.busy || this.stopped) return; this.busy = true;
+    try {
+      const tk = await this.get(`/ticks?symbol=${encodeURIComponent(this.symbol)}&since=${this.lastMs}&count=5000`);
+      let n = 0; for (const x of tk) if (x[0] > this.lastMs - 1 && this.addTick(x, true)) n++;
+      if (this.offline) { this.offline = false; this.onStatus('live', this.label); }
+      if (n) this.onData();
+    } catch (e) {
+      if (!this.offline) { this.offline = true; this.onStatus('error', 'MT5 bridge stopped — retrying…'); }
+    } finally { this.busy = false; }
+  }
+  async syncBars() { // keep the last candles identical to MT5's own
+    if (this.stopped || this.offline) return;
+    try {
+      const kl = await this.get(`/rates?symbol=${encodeURIComponent(this.symbol)}&tf=${this.tf}&count=3`);
+      for (const k of kl) this.setBar(k);
+      this.series.version++; this.onData();
+    } catch (e) { /* poll() reports outages */ }
+  }
+  stop() { this.stopped = true; this.timers.forEach(clearInterval); }
+}
+MT5Provider.symbols = port => fetch(`http://127.0.0.1:${port || 8777}/symbols`, { cache: 'no-store' }).then(r => r.json());
+
 /* ---------------- Binance provider ---------------- */
 const BINANCE_SYMBOLS = {
   XAUUSDT: 'XAUUSD — Gold (live)', XAGUSDT: 'XAGUSD — Silver (live)',
