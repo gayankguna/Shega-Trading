@@ -4,7 +4,7 @@
 const STORE_KEY = 'pulse.settings.v1';
 
 const DEFAULTS = {
-  source: 'binance', symbol: 'BTCUSDT', demoSymbol: 'GC', tf: '1m', mode: 'candles',
+  source: 'binance', symbol: 'XAUUSDT', demoSymbol: 'GC', tf: '1m', mode: 'candles',
   theme: 'dark', palette: 'gr', imbRatio: 3, bigPct: 99, swingLen: 5, tz: 'local', brand: 'Pulse Terminal',
   ind: {
     ema1: { on: true, len: 9 }, ema2: { on: true, len: 21 }, sma1: { on: false, len: 50 }, sma2: { on: false, len: 200 },

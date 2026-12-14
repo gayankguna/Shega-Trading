@@ -124,25 +124,34 @@ class DemoProvider {
 
 /* ---------------- Binance provider ---------------- */
 const BINANCE_SYMBOLS = {
+  XAUUSDT: 'XAUUSD — Gold (live)', XAGUSDT: 'XAGUSD — Silver (live)',
   BTCUSDT: 'BTC / USDT', ETHUSDT: 'ETH / USDT', SOLUSDT: 'SOL / USDT', BNBUSDT: 'BNB / USDT',
   XRPUSDT: 'XRP / USDT', PAXGUSDT: 'PAXG / USDT (gold-backed)', DOGEUSDT: 'DOGE / USDT', ADAUSDT: 'ADA / USDT',
 };
+// Gold and silver trade on Binance USDⓈ-M futures (perpetual contracts that track XAUUSD / XAGUSD spot)
+const BINANCE_FUTURES = new Set(['XAUUSDT', 'XAGUSDT']);
 const BINANCE_REST = ['https://data-api.binance.vision', 'https://api.binance.com'];
 const BINANCE_WS = ['wss://data-stream.binance.vision/ws/', 'wss://stream.binance.com:9443/ws/'];
+const FUTURES_REST = ['https://fapi.binance.com'];
+const FUTURES_WS = ['wss://fstream.binance.com/market/ws/'];
 
 class BinanceProvider {
   constructor(symbol, tf, onData, onStatus) {
     this.symbol = symbol.toUpperCase(); this.tf = tf; this.onData = onData; this.onStatus = onStatus;
     this.series = new Series(tf, 0.01); this.ws = null; this.stopped = false; this.lastId = 0;
-    this.restBase = BINANCE_REST[0]; this.wsIdx = 0; this.retry = 0; this.priceDec = 2;
+    this.futures = BINANCE_FUTURES.has(this.symbol);
+    this.rest = this.futures ? FUTURES_REST : BINANCE_REST;
+    this.wsList = this.futures ? FUTURES_WS : BINANCE_WS;
+    this.api = this.futures ? '/fapi/v1' : '/api/v3';
+    this.wsIdx = 0; this.retry = 0; this.priceDec = 2;
   }
   async getJSON(path) {
     let lastErr;
-    for (const base of BINANCE_REST) {
+    path = path.replace('/api/v3', this.api);
+    for (const base of this.rest) {
       try {
         const r = await fetch(base + path);
         if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 120));
-        this.restBase = base;
         return await r.json();
       } catch (e) { lastErr = e; }
     }
@@ -180,10 +189,10 @@ class BinanceProvider {
   }
   connect() {
     if (this.stopped) return;
-    const url = BINANCE_WS[this.wsIdx % BINANCE_WS.length] + this.symbol.toLowerCase() + '@aggTrade';
+    const url = this.wsList[this.wsIdx % this.wsList.length] + this.symbol.toLowerCase() + '@aggTrade';
     const ws = new WebSocket(url); this.ws = ws;
     let opened = false;
-    ws.onopen = () => { opened = true; this.retry = 0; this.onStatus('live', 'Live · Binance'); };
+    ws.onopen = () => { opened = true; this.retry = 0; this.onStatus('live', this.futures ? 'Live · Binance Futures' : 'Live · Binance'); };
     ws.onmessage = ev => {
       const d = JSON.parse(ev.data);
       if (d.a <= this.lastId) return;
