@@ -135,9 +135,17 @@ const BINANCE_WS = ['wss://data-stream.binance.vision/ws/', 'wss://stream.binanc
 const FUTURES_REST = ['https://fapi.binance.com'];
 const FUTURES_WS = ['wss://fstream.binance.com/market/ws/'];
 
+// Free spot metal prices (CORS-enabled) used to remove the perpetual contract's premium
+const SPOT_REF = { XAUUSDT: 'XAU', XAGUSDT: 'XAG' };
+
 class BinanceProvider {
-  constructor(symbol, tf, onData, onStatus) {
+  // opts: { align: shift gold/silver to spot XAUUSD/XAGUSD, manualOffset: extra $ added to match a broker }
+  constructor(symbol, tf, onData, onStatus, opts) {
     this.symbol = symbol.toUpperCase(); this.tf = tf; this.onData = onData; this.onStatus = onStatus;
+    const o = opts || {};
+    this.align = o.align !== false && !!SPOT_REF[this.symbol];
+    this.manualOffset = SPOT_REF[this.symbol] ? (+o.manualOffset || 0) : 0;
+    this.offset = 0; this.spotOffset = null;
     this.series = new Series(tf, 0.01); this.ws = null; this.stopped = false; this.lastId = 0;
     this.futures = BINANCE_FUTURES.has(this.symbol);
     this.rest = this.futures ? FUTURES_REST : BINANCE_REST;
@@ -157,8 +165,29 @@ class BinanceProvider {
     }
     throw lastErr;
   }
+  px(p) { return Math.round((+p + this.offset) * 1e6) / 1e6; }
+  // Measure (spot − contract) at the same moment; prices are shifted by this for the whole session
+  async measureSpotOffset() {
+    try {
+      const [spot, fut] = await Promise.all([
+        fetch('https://api.gold-api.com/price/' + SPOT_REF[this.symbol]).then(r => r.json()),
+        this.getJSON(`/api/v3/ticker/price?symbol=${this.symbol}`),
+      ]);
+      const d = +spot.price - +fut.price;
+      if (isFinite(d) && Math.abs(d) < +fut.price * 0.02) return Math.round(d * 100) / 100;
+    } catch (e) { console.warn('spot alignment unavailable', e); }
+    return null;
+  }
+  statusText() {
+    let t = this.futures ? 'Live · Binance Futures' : 'Live · Binance';
+    if (this.align) t += this.spotOffset == null ? ' · not spot-aligned' : ` · spot ${this.spotOffset >= 0 ? '+' : '−'}${Math.abs(this.spotOffset).toFixed(2)}`;
+    if (this.manualOffset) t += ` · adj ${this.manualOffset >= 0 ? '+' : '−'}${Math.abs(this.manualOffset)}`;
+    return t;
+  }
   async start() {
     this.onStatus('connecting', 'Loading ' + this.symbol + '…');
+    if (this.align) this.spotOffset = await this.measureSpotOffset();
+    this.offset = (this.spotOffset || 0) + this.manualOffset;
     const kl = await this.getJSON(`/api/v3/klines?symbol=${this.symbol}&interval=${this.tf}&limit=1000`);
     if (this.stopped) return;
     if (!Array.isArray(kl) || !kl.length) throw new Error('No data for ' + this.symbol);
@@ -168,7 +197,7 @@ class BinanceProvider {
     this.priceDec = Math.min(8, Math.max(0, -Math.round(Math.log10(tick)) + 1));
     for (const k of kl) {
       const v = +k[5], buy = +k[9];
-      this.series.bars.push({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v, buy, sell: v - buy, n: +k[8] || 1, fp: null });
+      this.series.bars.push({ t: k[0], o: this.px(k[1]), h: this.px(k[2]), l: this.px(k[3]), c: this.px(k[4]), v, buy, sell: v - buy, n: +k[8] || 1, fp: null });
     }
     // recent trades → footprint rows, tape and big-trade history (OHLC already in klines)
     try {
@@ -181,7 +210,7 @@ class BinanceProvider {
         for (const arr of [...pages.reverse(), last]) for (const t of arr) if (!seen.has(t.a)) { seen.add(t.a); all.push(t); }
         all.sort((a, b) => a.a - b.a);
       }
-      for (const t of all) { this.series.addTrade(t.T, +t.p, +t.q, !t.m, { ohlc: false }); this.lastId = Math.max(this.lastId, t.a); }
+      for (const t of all) { this.series.addTrade(t.T, this.px(t.p), +t.q, !t.m, { ohlc: false }); this.lastId = Math.max(this.lastId, t.a); }
     } catch (e) { console.warn('aggTrades failed', e); }
     if (this.stopped) return;
     this.onData();
@@ -192,12 +221,12 @@ class BinanceProvider {
     const url = this.wsList[this.wsIdx % this.wsList.length] + this.symbol.toLowerCase() + '@aggTrade';
     const ws = new WebSocket(url); this.ws = ws;
     let opened = false;
-    ws.onopen = () => { opened = true; this.retry = 0; this.onStatus('live', this.futures ? 'Live · Binance Futures' : 'Live · Binance'); };
+    ws.onopen = () => { opened = true; this.retry = 0; this.onStatus('live', this.statusText()); };
     ws.onmessage = ev => {
       const d = JSON.parse(ev.data);
       if (d.a <= this.lastId) return;
       this.lastId = d.a;
-      this.series.addTrade(d.T, +d.p, +d.q, !d.m);
+      this.series.addTrade(d.T, this.px(d.p), +d.q, !d.m);
       this.onData();
     };
     ws.onclose = () => {

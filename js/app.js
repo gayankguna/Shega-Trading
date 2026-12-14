@@ -5,6 +5,7 @@ const STORE_KEY = 'pulse.settings.v1';
 
 const DEFAULTS = {
   source: 'binance', symbol: 'XAUUSDT', demoSymbol: 'GC', tf: '1m', mode: 'candles',
+  alignSpot: true, metalOffset: 0,
   theme: 'dark', palette: 'gr', imbRatio: 3, bigPct: 99, swingLen: 5, tz: 'local', brand: 'Pulse Terminal',
   ind: {
     ema1: { on: true, len: 9 }, ema2: { on: true, len: 21 }, sma1: { on: false, len: 50 }, sma2: { on: false, len: 200 },
@@ -155,7 +156,8 @@ class App {
       this.provider.series.setBigPct(this.st.bigPct / 100);
       this.provider.start();
     } else {
-      const p = new BinanceProvider(this.st.symbol, this.st.tf, onData, onStatus);
+      const p = new BinanceProvider(this.st.symbol, this.st.tf, onData, onStatus,
+        { align: this.st.alignSpot === true || this.st.alignSpot === 'true', manualOffset: this.st.metalOffset });
       p.series.setBigPct(this.st.bigPct / 100);
       this.provider = p; this.loadingText = 'Loading ' + this.st.symbol + ' from Binance…';
       p.start().catch(err => {
@@ -300,6 +302,8 @@ class App {
         <label>Theme<select data-k="theme">${opt({ dark: 'Dark', dim: 'Dim', light: 'Light' }, st.theme)}</select></label>
         <label>Candle colours<select data-k="palette">${opt(Object.fromEntries(Object.entries(PALETTES).map(([k, v]) => [k, v.name])), st.palette)}</select></label>
         <label>Time zone<select data-k="tz">${opt({ local: 'My local time', utc: 'UTC' }, st.tz)}</select></label>
+        <label>Gold / silver price<select data-k="alignSpot">${opt({ true: 'Match spot XAUUSD (like TradingView)', false: 'Raw Binance contract price' }, String(st.alignSpot))}</select></label>
+        <label>Extra offset to match my broker ($)<input type="number" step="0.01" min="-50" max="50" data-k="metalOffset" value="${st.metalOffset}"></label>
         <label>Imbalance ratio (footprint)<input type="number" min="1.5" max="10" step="0.5" data-k="imbRatio" value="${st.imbRatio}"></label>
         <label>Big trade = top percentile<input type="number" min="90" max="99.9" step="0.1" data-k="bigPct" value="${st.bigPct}"></label>
         <label>SMC swing length (bars each side)<input type="number" min="2" max="20" step="1" data-k="swingLen" value="${st.swingLen}"></label>
@@ -310,7 +314,9 @@ class App {
       const el = e.target, k = el.dataset.k; if (!k) return;
       let v = el.value;
       if (el.type === 'number') { v = parseFloat(v); if (!isFinite(v)) return; }
+      if (k === 'alignSpot') v = v === 'true';
       st[k] = v; this.save();
+      if (k === 'alignSpot' || k === 'metalOffset') { clearTimeout(this._restartT); this._restartT = setTimeout(() => this.startProvider(), 600); }
       if (k === 'theme' || k === 'palette' || k === 'brand') this.applyTheme();
       if (k === 'bigPct' && this.provider) this.provider.series.setBigPct(v / 100);
       this.lastCalcVersion = -1; this.dirty = true;
