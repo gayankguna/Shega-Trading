@@ -6,7 +6,7 @@
   <title>Pulse Terminal — trading terminal</title>
   <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body data-theme="dark">
   <header class="toolbar">
@@ -76,9 +76,9 @@
         </ul>
         <p>The <b>− + ↕− ↕+ ⟲</b> buttons at the bottom-left of the chart zoom time in/out, stretch prices, and reset.</p>
         <h4>Trading signal</h4>
-        <p>The <b>Signal</b> tab combines only the indicators you have switched on. Each one votes up, down or neutral on the last <b>closed</b> candle. When enough agree (default 60%) you get <b>BUY</b> or <b>SELL</b>, otherwise <b>WAIT</b>. Stop-loss and take-profit are suggested from ATR, and the tab shows how the same rules did on the loaded history. Volume, Profile, Big trades, Imbalance and Fib don't vote. Educational only — not financial advice.</p>
+        <p>The <b>Signal</b> tab combines only the indicators you have switched on. Each one votes up, down or neutral on the last <b>closed</b> candle. When enough agree (default 60%) you get <b>BUY</b> or <b>SELL</b>, otherwise <b>WAIT</b>. Stop-loss and take-profit are suggested from ATR, and the tab shows how the same rules did on the loaded history. Volume, Profile, Big trades and Imbalance don't vote. Educational only — not financial advice.</p>
         <h4>Drawing tools</h4>
-        <p>The toolbar on the left has trend line, ray, extended line, arrow, horizontal line &amp; ray, vertical line, parallel channel, Fibonacci retracement &amp; extension, long / short position (risk-reward), price &amp; date range, rectangle, text and brush.</p>
+        <p>The toolbar on the left has trend line, ray, extended line, arrow, horizontal line &amp; ray, vertical line, parallel channel, Auto Fib, Fibonacci retracement &amp; extension, long / short position (risk-reward), price &amp; date range, rectangle, text and brush.</p>
         <ul>
           <li>Pick a tool, then <b>click</b> each point (or press and drag).</li>
           <li>With the cursor tool, <b>click</b> a drawing to select it, drag it to move, drag its dots to reshape. The bar on top changes colour / width, duplicates or deletes.</li>
@@ -87,7 +87,7 @@
           <li>Drawings are saved per symbol in this browser and stay put when you change timeframe.</li>
         </ul>
         <h4>Newer indicators</h4>
-        <p><b>Fibonacci Retracement</b> — drawn automatically from the highest high to the lowest low of the last N bars (0.236 · 0.382 · 0.5 · 0.618 · 0.786, plus 1.272 / 1.618 extensions). The shaded band is the 0.5–0.618 "golden zone".</p>
+        <p><b>Fibonacci</b> — in the drawing toolbar. <b>Auto Fib</b>: click a candle and it draws a retracement from the highest high to the lowest low of the 100 bars up to that candle. <b>Fib retracement</b>: click your own swing low and high. Both can be moved, reshaped and recoloured like any drawing.</p>
         <p><b>Donchian Channel Forecast</b> — the Donchian channel plus a dashed projection of where the channel is heading, from a linear regression of its recent slope.</p>
         <p><b>Traders Dynamic Index</b> — RSI-based: green price line, red signal line, yellow market base line and blue volatility bands, with 32 / 50 / 68 levels.</p>
         <p><b>Adaptive SuperTrend</b> — SuperTrend whose ATR adapts to the current volatility regime (high / mid / low, found by k-means clustering). Triangles mark trend flips.</p>
@@ -118,12 +118,12 @@
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="js/indicators.js?v=7"></script>
-  <script src="js/smc.js?v=7"></script>
-  <script src="js/signals.js?v=7"></script>
-  <script src="js/data.js?v=7"></script>
-  <script src="js/chart.js?v=7"></script>
-  <script src="js/drawings.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/indicators.js?v=8"></script>
+  <script src="js/smc.js?v=8"></script>
+  <script src="js/signals.js?v=8"></script>
+  <script src="js/data.js?v=8"></script>
+  <script src="js/chart.js?v=8"></script>
+  <script src="js/drawings.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>

@@ -39,7 +39,6 @@ const IND_META = [
     { id: 'ichimoku', name: 'Ichimoku Cloud', params: { t: 'Tenkan', k: 'Kijun', s: 'Span B' } },
     { id: 'supertrend', name: 'SuperTrend', params: { len: 'ATR length', mult: 'Multiplier' } },
     { id: 'ast', name: 'Adaptive SuperTrend (volatility clusters)', params: { len: 'ATR length', mult: 'Factor', train: 'Training bars' } },
-    { id: 'fib', name: 'Fibonacci Retracement (auto, last swing)', params: { lookback: 'Lookback bars' } },
     { id: 'dcf', name: 'Donchian Channel Forecast', params: { len: 'Length', fc: 'Forecast bars' } },
     { id: 'psar', name: 'Parabolic SAR', params: { step: 'Step', max: 'Max' } },
   ] },
@@ -75,7 +74,7 @@ const IND_META = [
 
 const QUICK = [
   { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
-  { id: 'rsi', label: 'RSI' }, { id: 'tdi', label: 'TDI' }, { id: 'macd', label: 'MACD' }, { id: 'fib', label: 'Fib' },
+  { id: 'rsi', label: 'RSI' }, { id: 'tdi', label: 'TDI' }, { id: 'macd', label: 'MACD' },
   { id: 'dcf', label: 'DC Forecast' }, { id: 'ast', label: 'Adaptive ST' }, { id: 'profile', label: 'Profile' },
   { id: 'imbalance', label: 'Imbalance' }, { id: 'bigtrades', label: 'Big trades' },
   { id: 'smc', label: 'SMC', group: ['smcStructure', 'smcOB', 'smcFVG'] },
@@ -199,7 +198,7 @@ class App {
       stoch: TA.stoch(b, +I.stoch.k, +I.stoch.d, +I.stoch.smooth), atr: TA.atr(b, +I.atr.len),
       tdi: TA.tdi(b, +I.tdi.rsi, +I.tdi.price, +I.tdi.sig, +I.tdi.band),
       dcf: TA.donchianForecast(b, Math.max(2, +I.dcf.len), Math.max(1, Math.round(+I.dcf.fc))),
-      fib: I.fib.on ? TA.autoFib(b, Math.max(5, Math.round(+I.fib.lookback))) : null,
+      fib: null, // Fibonacci is now a drawing tool (Auto Fib / Fib retracement in the drawing toolbar)
       ast: I.ast.on ? TA.adaptiveSupertrend(b, +I.ast.len, +I.ast.mult, Math.max(20, Math.round(+I.ast.train))) : null,
       adx: TA.adx(b, +I.adx.len), cci: TA.cci(b, +I.cci.len), obv: TA.obv(b), mfi: TA.mfi(b, +I.mfi.len), willr: TA.willr(b, +I.willr.len),
     };
@@ -426,7 +425,7 @@ class App {
     if (!g) { el.innerHTML = '<p class="muted pad">Loading…</p>'; return; }
     const up = this.colors.upText, dn = this.colors.downText, col = d => d > 0 ? up : d < 0 ? dn : 'var(--muted)';
     if (!g.voters) {
-      el.innerHTML = `<div class="sig-badge" style="--c:var(--muted)">NO INDICATORS</div><p class="muted">Switch on some indicators (toolbar buttons or <b>ƒx Indicators</b>). Volume, Profile, Big trades, Imbalance and Fib don't vote because they don't point a direction.</p>`;
+      el.innerHTML = `<div class="sig-badge" style="--c:var(--muted)">NO INDICATORS</div><p class="muted">Switch on some indicators (toolbar buttons or <b>ƒx Indicators</b>). Volume, Profile, Big trades and Imbalance don't vote because they don't point a direction.</p>`;
       return;
     }
     const label = g.dir > 0 ? 'BUY' : g.dir < 0 ? 'SELL' : 'WAIT';

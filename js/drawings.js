@@ -23,6 +23,7 @@ const DRAW_TOOLS = [
   { id: 'vline', name: 'Vertical line', n: 1, icon: svgI('<path d="M10 1v18"/><circle cx="10" cy="10" r="1.6"/>') },
   { id: 'channel', name: 'Parallel channel', n: 3, icon: svgI('<path d="M2 13L14 5M6 17l12-8"/>') },
   { sep: true },
+  { id: 'autofib', name: 'Auto Fib — click a candle: retracement of the last 100-bar swing up to it', n: 1, icon: svgI('<path d="M2 4h16M2 8h16M2 12h16M2 16h16" stroke-width="1.3"/><path d="M13.5 1.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="currentColor" stroke="none"/>') },
   { id: 'fib', name: 'Fibonacci retracement', n: 2, icon: svgI('<path d="M2 4h16M2 8h16M2 12h16M2 16h16" stroke-width="1.3"/><path d="M4 16L16 4" stroke-dasharray="2 2"/>') },
   { id: 'fibext', name: 'Trend-based Fibonacci extension', n: 3, icon: svgI('<path d="M2 3h16M2 7h16M2 11h16" stroke-width="1.3"/><path d="M3 18l5-6 4 4" stroke-dasharray="2 2"/>') },
   { sep: true },
@@ -270,6 +271,16 @@ class Drawings {
     if (type === 'text') {
       const text = (prompt('Text for the chart:', '') || '').trim(); if (!text) return null;
       const it = this.newItem('text', [pt]); it.text = text.slice(0, 200); return it;
+    }
+    if (type === 'autofib') {
+      // highest high / lowest low of the 100 bars up to the clicked candle; level 0 sits at the latest extreme
+      const bars = this.bars, end = Math.max(0, Math.min(bars.length - 1, Math.round(this.idxOfTime(pt.t))));
+      const f = TA.autoFib(bars.slice(0, end + 1), 100);
+      if (!f) { this.app.toast('Not enough candles before that point for Auto Fib.'); return null; }
+      const H = { t: bars[f.hiIdx].t, p: f.high }, L = { t: bars[f.loIdx].t, p: f.low };
+      const it = this.newItem('fib', f.upMove ? [L, H] : [H, L]);
+      if (!this.lastColor) it.color = '#f5b83d';
+      return it;
     }
     if (type === 'long' || type === 'short') {
       const calc = this.app.calc, a = calc && isFinite(calc.atr[calc.atr.length - 1]) ? calc.atr[calc.atr.length - 1] : pt.p * 0.002;
