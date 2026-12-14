@@ -6,7 +6,7 @@
   <title>Pulse Terminal — trading terminal</title>
   <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body data-theme="dark">
   <header class="toolbar">
@@ -42,6 +42,13 @@
     <section class="chart-wrap">
       <canvas id="chart"></canvas>
       <button id="liveBtn" class="live-btn">Live ▸</button>
+      <div class="zoom-ctl" id="zoomCtl">
+        <button data-z="out" title="Zoom out (−)" aria-label="Zoom out">−</button>
+        <button data-z="in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <button data-z="pout" title="Stretch prices: zoom out vertically" aria-label="Vertical zoom out">↕−</button>
+        <button data-z="pin" title="Stretch prices: zoom in vertically" aria-label="Vertical zoom in">↕+</button>
+        <button data-z="reset" title="Reset view and go to latest bar" aria-label="Reset zoom">⟲</button>
+      </div>
     </section>
 
     <aside class="side">
@@ -63,6 +70,12 @@
           <li><b>Touch</b> — one finger pans, pinch to zoom</li>
           <li><b>Keys</b> — ← → pan, + − zoom, Home = live</li>
         </ul>
+        <p>The <b>− + ↕− ↕+ ⟲</b> buttons at the bottom-left of the chart zoom time in/out, stretch prices, and reset.</p>
+        <h4>Newer indicators</h4>
+        <p><b>Fibonacci Retracement</b> — drawn automatically from the highest high to the lowest low of the last N bars (0.236 · 0.382 · 0.5 · 0.618 · 0.786, plus 1.272 / 1.618 extensions). The shaded band is the 0.5–0.618 "golden zone".</p>
+        <p><b>Donchian Channel Forecast</b> — the Donchian channel plus a dashed projection of where the channel is heading, from a linear regression of its recent slope.</p>
+        <p><b>Traders Dynamic Index</b> — RSI-based: green price line, red signal line, yellow market base line and blue volatility bands, with 32 / 50 / 68 levels.</p>
+        <p><b>Adaptive SuperTrend</b> — SuperTrend whose ATR adapts to the current volatility regime (high / mid / low, found by k-means clustering). Triangles mark trend flips.</p>
         <h4>Chart types</h4>
         <p><b>Candles</b> — each candle shows Open, High, Low, Close for one time period.</p>
         <p><b>Footprint</b> — the X-ray of a candle. Every price level shows <span class="dn">sell (bid)</span> volume on the left and <span class="up">buy (ask)</span> volume on the right. Bold numbers are <b>diagonal imbalances</b> (one side ≥ ratio × the other, e.g. 3:1). Three or more in a row = <b>stacked imbalance</b> (bar at the side). The outlined row is that candle's POC.</p>
@@ -90,10 +103,10 @@
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="js/indicators.js?v=4"></script>
-  <script src="js/smc.js?v=4"></script>
-  <script src="js/data.js?v=4"></script>
-  <script src="js/chart.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/indicators.js?v=5"></script>
+  <script src="js/smc.js?v=5"></script>
+  <script src="js/data.js?v=5"></script>
+  <script src="js/chart.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

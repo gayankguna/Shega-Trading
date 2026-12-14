@@ -12,6 +12,8 @@ const DEFAULTS = {
     bb: { on: false, len: 20, mult: 2 }, vwap: { on: true }, ichimoku: { on: false, t: 9, k: 26, s: 52 },
     psar: { on: false, step: 0.02, max: 0.2 }, supertrend: { on: false, len: 10, mult: 3 },
     keltner: { on: false, len: 20, mult: 1.5 }, donchian: { on: false, len: 20 },
+    fib: { on: false, lookback: 100 }, dcf: { on: false, len: 20, fc: 20 },
+    ast: { on: false, len: 10, mult: 3, train: 100 }, tdi: { on: false, rsi: 13, price: 2, sig: 7, band: 34 },
     volume: { on: true }, delta: { on: true }, cvd: { on: false }, rsi: { on: true, len: 14 },
     macd: { on: false, fast: 12, slow: 26, sig: 9 }, stoch: { on: false, k: 14, d: 3, smooth: 3 },
     atr: { on: false, len: 14 }, adx: { on: false, len: 14 }, cci: { on: false, len: 20 }, obv: { on: false },
@@ -21,7 +23,7 @@ const DEFAULTS = {
   },
 };
 
-const SUB_PANES = ['volume', 'delta', 'cvd', 'rsi', 'macd', 'stoch', 'atr', 'adx', 'cci', 'obv', 'mfi', 'willr'];
+const SUB_PANES = ['volume', 'delta', 'cvd', 'rsi', 'tdi', 'macd', 'stoch', 'atr', 'adx', 'cci', 'obv', 'mfi', 'willr'];
 
 const IND_META = [
   { group: 'Moving averages & bands (on price)', items: [
@@ -35,6 +37,9 @@ const IND_META = [
     { id: 'donchian', name: 'Donchian Channels', params: { len: 'Length' } },
     { id: 'ichimoku', name: 'Ichimoku Cloud', params: { t: 'Tenkan', k: 'Kijun', s: 'Span B' } },
     { id: 'supertrend', name: 'SuperTrend', params: { len: 'ATR length', mult: 'Multiplier' } },
+    { id: 'ast', name: 'Adaptive SuperTrend (volatility clusters)', params: { len: 'ATR length', mult: 'Factor', train: 'Training bars' } },
+    { id: 'fib', name: 'Fibonacci Retracement (auto, last swing)', params: { lookback: 'Lookback bars' } },
+    { id: 'dcf', name: 'Donchian Channel Forecast', params: { len: 'Length', fc: 'Forecast bars' } },
     { id: 'psar', name: 'Parabolic SAR', params: { step: 'Step', max: 'Max' } },
   ] },
   { group: 'Oscillators & volume (own pane)', items: [
@@ -42,6 +47,7 @@ const IND_META = [
     { id: 'delta', name: 'Delta (buy − sell volume)' },
     { id: 'cvd', name: 'CVD — cumulative volume delta' },
     { id: 'rsi', name: 'RSI', params: { len: 'Length' } },
+    { id: 'tdi', name: 'Traders Dynamic Index (TDI)', params: { rsi: 'RSI', price: 'Price line', sig: 'Signal', band: 'Bands' } },
     { id: 'macd', name: 'MACD', params: { fast: 'Fast', slow: 'Slow', sig: 'Signal' } },
     { id: 'stoch', name: 'Stochastic', params: { k: '%K', d: '%D', smooth: 'Smooth' } },
     { id: 'atr', name: 'ATR (volatility)', params: { len: 'Length' } },
@@ -68,7 +74,7 @@ const IND_META = [
 
 const QUICK = [
   { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
-  { id: 'rsi', label: 'RSI' }, { id: 'macd', label: 'MACD' }, { id: 'profile', label: 'Profile' },
+  { id: 'rsi', label: 'RSI' }, { id: 'tdi', label: 'TDI' }, { id: 'macd', label: 'MACD' }, { id: 'fib', label: 'Fib' }, { id: 'profile', label: 'Profile' },
   { id: 'imbalance', label: 'Imbalance' }, { id: 'bigtrades', label: 'Big trades' },
   { id: 'smc', label: 'SMC', group: ['smcStructure', 'smcOB', 'smcFVG'] },
 ];
@@ -128,7 +134,7 @@ class App {
       ind: {
         ema1: '#f5b83d', ema2: '#38bdf8', sma1: '#a78bfa', sma2: '#f472b6', vwap: '#fb923c', bb: '#94a3b8',
         keltner: '#2dd4bf', donchian: '#818cf8', tenkan: '#38bdf8', kijun: '#f43f5e', psar: light ? '#334155' : '#e2e8f0',
-        cvd: '#38bdf8', rsi: '#a78bfa', atr: '#f5b83d',
+        cvd: '#38bdf8', rsi: '#a78bfa', atr: '#f5b83d', dcf: light ? '#7c3aed' : '#c084fc',
       },
     };
     document.title = this.st.brand + ' — trading terminal';
@@ -187,6 +193,10 @@ class App {
       volSma: TA.sma(vol, 20), delta: TA.delta(b), cvd: TA.cvd(b),
       rsi: TA.rsi(b, +I.rsi.len), macd: TA.macd(b, +I.macd.fast, +I.macd.slow, +I.macd.sig),
       stoch: TA.stoch(b, +I.stoch.k, +I.stoch.d, +I.stoch.smooth), atr: TA.atr(b, +I.atr.len),
+      tdi: TA.tdi(b, +I.tdi.rsi, +I.tdi.price, +I.tdi.sig, +I.tdi.band),
+      dcf: TA.donchianForecast(b, Math.max(2, +I.dcf.len), Math.max(1, Math.round(+I.dcf.fc))),
+      fib: I.fib.on ? TA.autoFib(b, Math.max(5, Math.round(+I.fib.lookback))) : null,
+      ast: I.ast.on ? TA.adaptiveSupertrend(b, +I.ast.len, +I.ast.mult, Math.max(20, Math.round(+I.ast.train))) : null,
       adx: TA.adx(b, +I.adx.len), cci: TA.cci(b, +I.cci.len), obv: TA.obv(b), mfi: TA.mfi(b, +I.mfi.len), willr: TA.willr(b, +I.willr.len),
     };
     this.smc = SMC.compute(b, Math.max(2, +this.st.swingLen), this.calc.atr);
@@ -242,6 +252,16 @@ class App {
     $('#btnIndicators').onclick = () => this.openIndicators();
     $('#btnSettings').onclick = () => this.openSettings();
     $('#liveBtn').onclick = () => this.chart.resetView();
+    $('#zoomCtl').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const ch = this.chart, anchor = ch.plotW - ch.rightPad;
+      if (b.dataset.z === 'in') ch.zoomTo(ch.spacing * 1.3, anchor);
+      else if (b.dataset.z === 'out') ch.zoomTo(ch.spacing / 1.3, anchor);
+      else if (b.dataset.z === 'pin' || b.dataset.z === 'pout') {
+        ch.manualY = true; ch.yZoom = Math.min(20, Math.max(0.05, ch.yZoom * (b.dataset.z === 'pin' ? 1 / 1.25 : 1.25)));
+      } else ch.resetView(this.st.mode === 'footprint' ? 90 : 8);
+      this.dirty = true;
+    };
     $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) this.closeModal(); });
     window.addEventListener('keydown', e => { if (e.key === 'Escape') this.closeModal(); });
     this.syncToolbar();

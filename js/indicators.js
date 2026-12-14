@@ -215,8 +215,104 @@ const TA = (() => {
     return { line, dir };
   }
 
+  // SuperTrend from any ATR-like array (used by the adaptive version)
+  function supertrendFrom(b, a, mult) {
+    const N = b.length, line = nanArr(N), dir = nanArr(N);
+    let fu = NaN, fl = NaN, d = 1;
+    for (let i = 0; i < N; i++) {
+      if (!ok(a[i])) continue;
+      const hl2 = (b[i].h + b[i].l) / 2, bu = hl2 + mult * a[i], bl = hl2 - mult * a[i];
+      const pc = i > 0 ? b[i - 1].c : b[i].c;
+      fu = (!ok(fu) || bu < fu || pc > fu) ? bu : fu;
+      fl = (!ok(fl) || bl > fl || pc < fl) ? bl : fl;
+      if (d === 1 && b[i].c < fl) d = -1; else if (d === -1 && b[i].c > fu) d = 1;
+      line[i] = d === 1 ? fl : fu; dir[i] = d;
+    }
+    return { line, dir };
+  }
+
+  /* Adaptive SuperTrend: ATR volatility is split into high / medium / low clusters with k-means
+     over a training window; the SuperTrend uses the centroid of the cluster the current ATR falls in. */
+  function adaptiveSupertrend(b, len, mult, train) {
+    const a = atr(b, len), N = b.length, adapt = nanArr(N), cluster = nanArr(N);
+    for (let i = 0; i < N; i++) {
+      if (!ok(a[i]) || i < train) continue;
+      const win = [];
+      for (let j = i - train + 1; j <= i; j++) if (ok(a[j])) win.push(a[j]);
+      if (win.length < 10) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (const v of win) { if (v < lo) lo = v; if (v > hi) hi = v; }
+      let c = [lo + (hi - lo) * 0.75, lo + (hi - lo) * 0.5, lo + (hi - lo) * 0.25]; // high, mid, low
+      for (let it = 0; it < 10; it++) {
+        const sum = [0, 0, 0], cnt = [0, 0, 0];
+        for (const v of win) {
+          const k = [0, 1, 2].reduce((best, q) => Math.abs(v - c[q]) < Math.abs(v - c[best]) ? q : best, 0);
+          sum[k] += v; cnt[k]++;
+        }
+        const nc = c.map((x, k) => cnt[k] ? sum[k] / cnt[k] : x);
+        if (nc.every((x, k) => Math.abs(x - c[k]) < 1e-12)) break;
+        c = nc;
+      }
+      const k = [0, 1, 2].reduce((best, q) => Math.abs(a[i] - c[q]) < Math.abs(a[i] - c[best]) ? q : best, 0);
+      adapt[i] = c[k]; cluster[i] = k; // 0 = high vol, 1 = medium, 2 = low
+    }
+    const st = supertrendFrom(b, adapt, mult);
+    return { line: st.line, dir: st.dir, cluster, atr: adapt };
+  }
+
+  /* Traders Dynamic Index: RSI-based price line, signal line, market base line and volatility bands. */
+  function tdi(b, rsiLen, priceLen, sigLen, bandLen) {
+    const r = rsi(b, rsiLen);
+    const base = sma(r, bandLen), sd = stdev(r, bandLen);
+    return {
+      price: sma(r, priceLen), signal: sma(r, sigLen), base,
+      up: base.map((m, i) => m + 1.6185 * sd[i]), lo: base.map((m, i) => m - 1.6185 * sd[i]),
+    };
+  }
+
+  /* Donchian Channel Forecast: Donchian channel plus a linear-regression projection of the
+     upper / middle / lower lines `fc` bars into the future. */
+  function linreg(arr, end, n) {
+    let sx = 0, sy = 0, sxy = 0, sxx = 0, m = 0;
+    for (let j = end - n + 1; j <= end; j++) {
+      if (j < 0 || !ok(arr[j])) continue;
+      const x = j; sx += x; sy += arr[j]; sxy += x * arr[j]; sxx += x * x; m++;
+    }
+    if (m < 3) return null;
+    const slope = (m * sxy - sx * sy) / (m * sxx - sx * sx || 1);
+    return { slope, at: x => (sy - slope * sx) / m + slope * x };
+  }
+  function donchianForecast(b, len, fc) {
+    const dc = donchian(b, len), N = b.length, end = N - 1;
+    const proj = { up: nanArr(N + fc), mid: nanArr(N + fc), lo: nanArr(N + fc) };
+    for (const k of ['up', 'mid', 'lo']) {
+      const lr = linreg(dc[k], end, len); if (!lr) continue;
+      proj[k][end] = dc[k][end];
+      const shift = dc[k][end] - lr.at(end); // start the projection exactly at the last value
+      for (let i = end + 1; i < N + fc; i++) proj[k][i] = lr.at(i) + shift;
+    }
+    // keep the projected channel ordered
+    for (let i = end + 1; i < N + fc; i++) {
+      if (proj.up[i] < proj.lo[i]) { const t = proj.up[i]; proj.up[i] = proj.lo[i]; proj.lo[i] = t; }
+    }
+    return { ...dc, proj, start: end };
+  }
+
+  /* Auto Fibonacci retracement between the highest high and lowest low of the last `lookback` bars. */
+  const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618];
+  function autoFib(b, lookback) {
+    const N = b.length; if (N < 5) return null;
+    const s = Math.max(0, N - lookback);
+    let hi = s, lo = s;
+    for (let i = s; i < N; i++) { if (b[i].h > b[hi].h) hi = i; if (b[i].l < b[lo].l) lo = i; }
+    const H = b[hi].h, L = b[lo].l, range = H - L; if (!(range > 0)) return null;
+    const upMove = lo < hi; // low came first → measure the pullback down from the high
+    const levels = FIB_LEVELS.map(r => ({ r, price: upMove ? H - range * r : L + range * r }));
+    return { from: Math.min(hi, lo), hiIdx: hi, loIdx: lo, high: H, low: L, upMove, levels };
+  }
+
   function delta(b) { return b.map(x => (x.buy || 0) - (x.sell || 0)); }
   function cvd(b) { let s = 0; return b.map(x => (s += (x.buy || 0) - (x.sell || 0))); }
 
-  return { sma, ema, rma, wma, stdev, highest, lowest, atr, bollinger, keltner, donchian, vwap, rsi, macd, stoch, adx, cci, obv, mfi, willr, ichimoku, psar, supertrend, delta, cvd };
+  return { sma, ema, rma, wma, stdev, highest, lowest, atr, bollinger, keltner, donchian, vwap, rsi, macd, stoch, adx, cci, obv, mfi, willr, ichimoku, psar, supertrend, adaptiveSupertrend, tdi, donchianForecast, autoFib, delta, cvd };
 })();

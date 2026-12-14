@@ -515,6 +515,33 @@ class Chart {
         ctx.beginPath(); ctx.moveTo(this.xOf(i - 1), this.py(line[i - 1])); ctx.lineTo(this.xOf(i), this.py(line[i])); ctx.stroke();
       }
     }
+    if (I.dcf.on && calc.dcf) {
+      const f = calc.dcf, col = K.dcf;
+      this.polyline(f.up, col, 1.2, i0, i1); this.polyline(f.lo, col, 1.2, i0, i1); this.polyline(f.mid, hexA(col, 0.6), 1, i0, i1, [2, 3]);
+      this.fillBetween(f.proj.up, f.proj.lo, hexA(col, 0.08), f.start, futureEnd);
+      this.polyline(f.proj.up, col, 1.4, f.start, futureEnd, [6, 4]);
+      this.polyline(f.proj.lo, col, 1.4, f.start, futureEnd, [6, 4]);
+      this.polyline(f.proj.mid, hexA(col, 0.7), 1, f.start, futureEnd, [2, 4]);
+      const e = Math.min(futureEnd, f.proj.mid.length - 1);
+      if (isFinite(f.proj.up[e])) this.label('Forecast', this.xOf(e) - 4, this.py(f.proj.up[e]) - 5, col, { align: 'right', size: 9, bold: true });
+    }
+    if (I.ast.on && calc.ast) {
+      const { line, dir } = calc.ast;
+      ctx.lineWidth = 2.4;
+      for (let i = Math.max(1, i0); i <= i1; i++) {
+        if (!isFinite(line[i]) || !isFinite(line[i - 1])) continue;
+        if (dir[i] !== dir[i - 1]) { // trend flip marker
+          const y = this.py(line[i]), x = this.xOf(i), up = dir[i] === 1;
+          ctx.fillStyle = up ? C.up : C.down; ctx.beginPath();
+          if (up) { ctx.moveTo(x, y + 2); ctx.lineTo(x - 5, y + 10); ctx.lineTo(x + 5, y + 10); }
+          else { ctx.moveTo(x, y - 2); ctx.lineTo(x - 5, y - 10); ctx.lineTo(x + 5, y - 10); }
+          ctx.fill(); continue;
+        }
+        ctx.strokeStyle = hexA(dir[i] === 1 ? C.up : C.down, 0.85); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(this.xOf(i - 1), this.py(line[i - 1])); ctx.lineTo(this.xOf(i), this.py(line[i])); ctx.stroke();
+      }
+    }
+    if (I.fib.on && calc.fib) this.drawFib(calc.fib, C);
     if (I.psar.on) {
       const { sar, dir } = calc.psar, r = Math.max(1.2, Math.min(3, this.spacing * 0.18));
       for (let i = i0; i <= i1; i++) {
@@ -522,6 +549,28 @@ class Chart {
         ctx.fillStyle = dir[i] === 1 ? C.up : C.down;
         ctx.beginPath(); ctx.arc(this.xOf(i), this.py(sar[i]), r, 0, 7); ctx.fill();
       }
+    }
+  }
+
+  drawFib(f, C) {
+    const ctx = this.ctx, x0 = Math.max(0, this.xOf(f.from)), R = this.plotW, dec = this.app.priceDec;
+    const cols = { 0: '#94a3b8', 0.236: '#ef4444', 0.382: '#f59e0b', 0.5: '#22c55e', 0.618: '#14b8a6', 0.786: '#3b82f6', 1: '#94a3b8', 1.272: '#a855f7', 1.618: '#ec4899' };
+    const p5 = f.levels.find(l => l.r === 0.5), p6 = f.levels.find(l => l.r === 0.618);
+    if (p5 && p6) { // golden zone
+      const ya = this.py(p5.price), yb = this.py(p6.price);
+      ctx.fillStyle = hexA('#f5b83d', 0.08); ctx.fillRect(x0, Math.min(ya, yb), R - x0, Math.abs(yb - ya));
+    }
+    // swing being measured
+    ctx.strokeStyle = hexA('#94a3b8', 0.6); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    const a = f.upMove ? [f.loIdx, f.low, f.hiIdx, f.high] : [f.hiIdx, f.high, f.loIdx, f.low];
+    ctx.beginPath(); ctx.moveTo(this.xOf(a[0]), this.py(a[1])); ctx.lineTo(this.xOf(a[2]), this.py(a[3])); ctx.stroke(); ctx.setLineDash([]);
+    for (const l of f.levels) {
+      const y = Math.round(this.py(l.price)) + 0.5; if (y < this.main.y || y > this.main.y + this.main.h) continue;
+      const col = cols[l.r] || C.muted;
+      ctx.strokeStyle = hexA(col, l.r > 1 ? 0.55 : 0.85); ctx.lineWidth = l.r === 0.618 || l.r === 0.5 ? 1.4 : 1;
+      ctx.setLineDash(l.r > 1 ? [5, 4] : []);
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(R, y); ctx.stroke(); ctx.setLineDash([]);
+      this.label(`${l.r} (${fmtNum(l.price, dec)})`, x0 + 4, y - 3, col, { size: 9, bold: l.r === 0.618 });
     }
   }
 
@@ -637,6 +686,12 @@ class Chart {
         { type: 'line', data: calc.adx.adx, color: K.atr, name: 'ADX', fmt: v => v.toFixed(1) },
         { type: 'line', data: calc.adx.pdi, color: C.up, name: '+DI', fmt: v => v.toFixed(1) },
         { type: 'line', data: calc.adx.mdi, color: C.down, name: '−DI', fmt: v => v.toFixed(1) }] };
+      case 'tdi': return { title: `TDI ${I.tdi.rsi} ${I.tdi.price} ${I.tdi.sig} ${I.tdi.band}`, fixed: [0, 100], levels: [32, 50, 68], items: [
+        { type: 'line', data: calc.tdi.up, color: '#3b82f6', name: 'VB up', fmt: v => v.toFixed(1) },
+        { type: 'line', data: calc.tdi.lo, color: '#3b82f6', name: 'VB low', fmt: v => v.toFixed(1) },
+        { type: 'line', data: calc.tdi.base, color: '#f5b83d', name: 'Base', fmt: v => v.toFixed(1) },
+        { type: 'line', data: calc.tdi.price, color: '#22c55e', name: 'Price', fmt: v => v.toFixed(1) },
+        { type: 'line', data: calc.tdi.signal, color: '#ef4444', name: 'Signal', fmt: v => v.toFixed(1) }] };
       case 'cci': return { title: `CCI ${I.cci.len}`, levels: [-100, 0, 100], band: [-100, 100], items: [{ type: 'line', data: calc.cci, color: K.rsi, name: 'CCI', fmt: v => v.toFixed(0) }] };
       case 'obv': return { title: 'OBV', items: [{ type: 'line', data: calc.obv, color: K.cvd, name: 'OBV', fmt: fmtVol }] };
       case 'mfi': return { title: `MFI ${I.mfi.len}`, fixed: [0, 100], levels: [20, 80], band: [20, 80], items: [{ type: 'line', data: calc.mfi, color: K.ema1, name: 'MFI', fmt: v => v.toFixed(1) }] };
@@ -765,5 +820,11 @@ class Chart {
     leg(I.supertrend.on, 'SuperTrend', calc.supertrend.line[idx], calc.supertrend.dir[idx] === 1 ? C.upText : C.downText);
     leg(I.psar.on, 'PSAR', calc.psar.sar[idx], K.psar);
     leg(I.ichimoku.on, 'Ichimoku', calc.ichimoku.kijun[idx], K.kijun);
+    if (I.ast.on && calc.ast) {
+      const cl = calc.ast.cluster[idx];
+      leg(true, 'Adaptive ST' + (isFinite(cl) ? ` (${['high', 'mid', 'low'][cl]} vol)` : ''), calc.ast.line[idx], calc.ast.dir[idx] === 1 ? C.upText : C.downText);
+    }
+    leg(I.dcf.on, `DC Forecast ${I.dcf.len}`, calc.dcf && calc.dcf.mid[idx], K.dcf);
+    if (I.fib.on && calc.fib) put(`Fib ${I.fib.lookback} bars`, '#f5b83d', true);
   }
 }

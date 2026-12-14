@@ -67,6 +67,18 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px s
   background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 16px; padding: 5px 12px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow);
 }
 .live-btn.show { display: block; }
+.zoom-ctl {
+  position: absolute; left: 10px; bottom: 34px; display: flex; gap: 2px; padding: 3px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--border); border-radius: 9px;
+  box-shadow: var(--shadow); opacity: .55; transition: opacity .15s; z-index: 5;
+}
+.zoom-ctl:hover, .zoom-ctl:focus-within { opacity: 1; }
+.zoom-ctl button {
+  min-width: 30px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  font-size: 15px; font-weight: 600; color: var(--text);
+}
+.zoom-ctl button:hover { background: var(--panel-2); color: var(--accent); }
+@media (max-width: 900px) { .zoom-ctl { opacity: .9; } .zoom-ctl button { min-width: 36px; height: 34px; } }
 
 .side { width: 310px; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); min-height: 0; }
 .side-tabs { display: flex; border-bottom: 1px solid var(--border); }
