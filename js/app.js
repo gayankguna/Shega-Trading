@@ -7,6 +7,8 @@ const DEFAULTS = {
   source: 'binance', symbol: 'XAUUSDT', demoSymbol: 'GC', tf: '1m', mode: 'candles',
   alignSpot: true, metalOffset: 0, mt5Symbol: 'XAUUSD', mt5Port: 8777,
   sig: { th: 60, minVotes: 3, sl: 1.5, tp: 3, show: true, alert: false },
+  view: { shift: true, shiftPct: 12, autoScroll: true },
+  ai: { key: '', model: 'claude-opus-5-5' },
   theme: 'dark', palette: 'gr', imbRatio: 3, bigPct: 99, swingLen: 5, tz: 'local', brand: 'Pulse Terminal',
   ind: {
     ema1: { on: true, len: 9 }, ema2: { on: true, len: 21 }, sma1: { on: false, len: 50 }, sma2: { on: false, len: 200 },
@@ -19,7 +21,8 @@ const DEFAULTS = {
     macd: { on: false, fast: 12, slow: 26, sig: 9 }, stoch: { on: false, k: 14, d: 3, smooth: 3 },
     atr: { on: false, len: 14 }, adx: { on: false, len: 14 }, cci: { on: false, len: 20 }, obv: { on: false },
     mfi: { on: false, len: 14 }, willr: { on: false, len: 14 },
-    profile: { on: true }, bigtrades: { on: true }, imbalance: { on: true }, pred: { on: true },
+    profile: { on: true }, bigtrades: { on: true }, imbalance: { on: true }, pred: { on: true }, news: { on: true },
+    sniper: { on: true, trend: 50, fast: 21, rsi: 7, cool: 5 }, ddiv: { on: true, left: 5, right: 3 },
     smcStructure: { on: true }, smcOB: { on: true }, smcFVG: { on: true }, smcLiq: { on: false }, smcPD: { on: false }, smcSwings: { on: false },
   },
 };
@@ -41,6 +44,7 @@ const IND_META = [
     { id: 'ast', name: 'Adaptive SuperTrend (volatility clusters)', params: { len: 'ATR length', mult: 'Factor', train: 'Training bars' } },
     { id: 'dcf', name: 'Donchian Channel Forecast', params: { len: 'Length', fc: 'Forecast bars' } },
     { id: 'psar', name: 'Parabolic SAR', params: { step: 'Step', max: 'Max' } },
+    { id: 'sniper', name: '🎯 Sniper entries (trend + pullback + breakout)', params: { trend: 'Trend EMA', fast: 'Fast EMA', rsi: 'RSI', cool: 'Bars between' } },
   ] },
   { group: 'Oscillators & volume (own pane)', items: [
     { id: 'volume', name: 'Volume + MA20' },
@@ -61,6 +65,8 @@ const IND_META = [
     { id: 'profile', name: 'Volume Profile (POC · VAH · VAL)' },
     { id: 'bigtrades', name: 'Big trades (bubbles)' },
     { id: 'imbalance', name: 'Footprint imbalances (diagonal + stacked)' },
+    { id: 'ddiv', name: 'Delta divergence (price vs CVD swings + absorption bars)', params: { left: 'Swing bars left', right: 'Swing bars right' } },
+    { id: 'news', name: 'Upcoming news markers on the chart' },
   ] },
   { group: 'Smart Money Concepts', items: [
     { id: 'smcStructure', name: 'Market structure — BOS / CHoCH' },
@@ -73,7 +79,7 @@ const IND_META = [
 ];
 
 const QUICK = [
-  { id: 'pred', label: '🔮 Prediction' }, { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
+  { id: 'pred', label: '🔮 Prediction' }, { id: 'sniper', label: '🎯 Sniper' }, { id: 'ddiv', label: 'Δ Divergence' }, { id: 'news', label: '📅 News' }, { id: 'volume', label: 'Vol' }, { id: 'delta', label: 'Delta' }, { id: 'cvd', label: 'CVD' },
   { id: 'rsi', label: 'RSI' }, { id: 'tdi', label: 'TDI' }, { id: 'macd', label: 'MACD' },
   { id: 'dcf', label: 'DC Forecast' }, { id: 'ast', label: 'Adaptive ST' }, { id: 'profile', label: 'Profile' },
   { id: 'imbalance', label: 'Imbalance' }, { id: 'bigtrades', label: 'Big trades' },
@@ -118,6 +124,8 @@ class App {
     this.applyTheme();
     this.chart = new Chart($('#chart'), this);
     this.draw = new Drawings(this);
+    this.news = new NEWS.News(this);
+    this.ai = new AI.Analyst(this);
     this.buildToolbar();
     this.bindSide();
     this.startProvider();
@@ -169,6 +177,8 @@ class App {
     this.calc = null; this.smc = null; this.sig = null; this.alertPrimed = false; this.lastCalcVersion = -1; this.chart.lastN = 0;
     this.chart.resetView(this.st.mode === 'footprint' ? 90 : 8);
     const src = this.st.source;
+    if (this.news) this.news.refresh();
+    if (this.ai) this.ai.claudeText = '';
     this.draw.setSymbol(src === 'demo' ? 'demo:' + this.st.demoSymbol : src === 'mt5' ? 'mt5:' + this.st.mt5Symbol : 'binance:' + this.st.symbol);
     const onData = () => { this.dirty = true; };
     const onStatus = (k, t) => this.setStatus(k, t);
@@ -227,8 +237,10 @@ class App {
       dcf: TA.donchianForecast(b, Math.max(2, +I.dcf.len), Math.max(1, Math.round(+I.dcf.fc))),
       fib: null, // Fibonacci is now a drawing tool (Auto Fib / Fib retracement in the drawing toolbar)
       ast: I.ast.on ? TA.adaptiveSupertrend(b, +I.ast.len, +I.ast.mult, Math.max(20, Math.round(+I.ast.train))) : null,
+      sniper: TA.sniper(b, Math.max(2, +I.sniper.trend), Math.max(2, +I.sniper.fast), Math.max(2, +I.sniper.rsi), Math.max(1, +I.sniper.cool)),
       adx: TA.adx(b, +I.adx.len), cci: TA.cci(b, +I.cci.len), obv: TA.obv(b), mfi: TA.mfi(b, +I.mfi.len), willr: TA.willr(b, +I.willr.len),
     };
+    this.calc.ddiv = TA.deltaDivergence(b, this.calc.cvd, Math.max(2, Math.round(+I.ddiv.left)), Math.max(1, Math.round(+I.ddiv.right)));
     this.smc = SMC.compute(b, Math.max(2, +this.st.swingLen), this.calc.atr);
     this.sig = SIGNALS.compute(b, this.calc, this.smc, I, this.st.sig);
     this.checkAlert();
@@ -317,6 +329,13 @@ class App {
       else if (b.dataset.z === 'out') ch.zoomTo(ch.spacing / 1.3, anchor);
       else if (b.dataset.z === 'pin' || b.dataset.z === 'pout') {
         ch.manualY = true; ch.yZoom = Math.min(20, Math.max(0.05, ch.yZoom * (b.dataset.z === 'pin' ? 1 / 1.25 : 1.25)));
+      } else if (b.dataset.z === 'shift') {
+        this.st.view.shift = !this.st.view.shift; this.save(); this.syncToolbar();
+        this.toast(this.st.view.shift ? `Chart shift on — ${this.st.view.shiftPct}% space after the last candle (change in ⚙ Settings).` : 'Chart shift off — last candle touches the price axis.');
+      } else if (b.dataset.z === 'auto') {
+        this.st.view.autoScroll = !this.st.view.autoScroll; this.save(); this.syncToolbar();
+        if (this.st.view.autoScroll) ch.offset = 0;
+        this.toast(this.st.view.autoScroll ? 'Auto-scroll on — the chart follows new ticks (pauses 6 s while you drag).' : 'Auto-scroll off — the chart stays where you scroll it.');
       } else ch.resetView(this.st.mode === 'footprint' ? 90 : 8);
       this.dirty = true;
     };
@@ -355,6 +374,9 @@ class App {
     }
     document.querySelectorAll('#tfSeg button').forEach(b => b.classList.toggle('on', b.dataset.tf === this.st.tf));
     document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === this.st.mode));
+    const zs = document.querySelector('#zoomCtl [data-z="shift"]'), za = document.querySelector('#zoomCtl [data-z="auto"]');
+    if (zs) zs.classList.toggle('on', !!this.st.view.shift);
+    if (za) za.classList.toggle('on', !!this.st.view.autoScroll);
     document.querySelectorAll('#chips button').forEach(b => {
       const q = QUICK.find(x => x.id === b.dataset.id);
       b.classList.toggle('on', q.group ? q.group.some(id => this.st.ind[id].on) : this.st.ind[q.id].on);
@@ -401,6 +423,7 @@ class App {
         <label>Gold / silver price<select data-k="alignSpot">${opt({ true: 'Match spot XAUUSD (like TradingView)', false: 'Raw Binance contract price' }, String(st.alignSpot))}</select></label>
         <label>Extra offset to match my broker ($)<input type="number" step="0.01" min="-50" max="50" data-k="metalOffset" value="${st.metalOffset}"></label>
         <label>MT5 bridge port (default 8777)<input type="number" step="1" min="1024" max="65535" data-k="mt5Port" value="${st.mt5Port}"></label>
+        <label>Chart shift — space after last candle (%)<input type="number" min="2" max="60" step="1" data-k="view.shiftPct" value="${st.view.shiftPct}"></label>
         <label>Imbalance ratio (footprint)<input type="number" min="1.5" max="10" step="0.5" data-k="imbRatio" value="${st.imbRatio}"></label>
         <label>Big trade = top percentile<input type="number" min="90" max="99.9" step="0.1" data-k="bigPct" value="${st.bigPct}"></label>
         <label>SMC swing length (bars each side)<input type="number" min="2" max="20" step="1" data-k="swingLen" value="${st.swingLen}"></label>
@@ -412,7 +435,8 @@ class App {
       let v = el.value;
       if (el.type === 'number') { v = parseFloat(v); if (!isFinite(v)) return; }
       if (k === 'alignSpot') v = v === 'true';
-      st[k] = v; this.save();
+      if (k.includes('.')) { const [a, z] = k.split('.'); st[a][z] = v; } else st[k] = v;
+      this.save();
       if (k === 'alignSpot' || k === 'metalOffset' || k === 'mt5Port') { clearTimeout(this._restartT); this._restartT = setTimeout(() => this.startProvider(), 600); }
       if (k === 'theme' || k === 'palette' || k === 'brand') this.applyTheme();
       if (k === 'bigPct' && this.provider) this.provider.series.setBigPct(v / 100);
@@ -435,7 +459,7 @@ class App {
       this.sideTab = b.dataset.tab;
       document.querySelectorAll('#sideTabs button').forEach(x => x.classList.toggle('on', x === b));
       document.querySelectorAll('.side-body').forEach(x => x.classList.toggle('hidden', x.id !== 'side-' + this.sideTab));
-      this.renderSide();
+      this._forceSide = true; this.renderSide();
     };
     $('#sideToggle').onclick = () => { document.body.classList.toggle('side-collapsed'); };
     this.buildSignalForm();
@@ -512,7 +536,10 @@ class App {
   renderSide() {
     if (this.sideTab === 'signal') this.renderSignal();
     else if (this.sideTab === 'insights') this.renderInsights();
+    else if (this.sideTab === 'news') { const now = performance.now(); if (this._forceSide || !this._newsAt || now - this._newsAt > 15000) { this._newsAt = now; this.news.render($('#side-news')); } }
+    else if (this.sideTab === 'ai') { const now = performance.now(); if (this._forceSide || !this._aiAt || now - this._aiAt > 5000) { this._aiAt = now; this.ai.render($('#side-ai')); } }
     else if (this.sideTab === 'tape') this.renderTape();
+    this._forceSide = false;
   }
   renderTape() {
     const s = this.provider && this.provider.series, el = $('#side-tape');

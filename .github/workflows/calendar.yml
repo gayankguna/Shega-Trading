@@ -1,0 +1,50 @@
+# Copies the free ForexFactory weekly economic calendar into data/calendar.json, so the website can
+# read it (browsers can't read the original feed directly because it has no CORS header).
+name: Update economic calendar
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'   # every 3 hours
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: calendar
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download this week's and next week's calendar
+        run: |
+          set -e
+          mkdir -p data
+          curl -fsSL -A "Mozilla/5.0 (calendar-sync)" https://nfs.faireconomy.media/ff_calendar_thisweek.json -o /tmp/this.json
+          curl -fsSL -A "Mozilla/5.0 (calendar-sync)" https://nfs.faireconomy.media/ff_calendar_nextweek.json -o /tmp/next.json || echo "[]" > /tmp/next.json
+          python3 - <<'PY'
+          import json, datetime
+          ev = []
+          for f in ('/tmp/this.json', '/tmp/next.json'):
+              try:
+                  d = json.load(open(f))
+                  if isinstance(d, list): ev += d
+              except Exception as e:
+                  print('skip', f, e)
+          if not ev:
+              raise SystemExit('no events downloaded')
+          out = {'updated': datetime.datetime.utcnow().replace(microsecond=0).isoformat() + 'Z', 'source': 'ForexFactory weekly feed', 'events': ev}
+          json.dump(out, open('data/calendar.json', 'w'), separators=(',', ':'))
+          print(len(ev), 'events')
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "calendar-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/calendar.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Update economic calendar"
+          git push

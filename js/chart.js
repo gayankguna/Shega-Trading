@@ -45,13 +45,17 @@ class Chart {
   get series() { return this.app.provider && this.app.provider.series; }
   get plotW() { return this.W - this.axisW; }
   get rightPad() {
-    const base = Math.max(40, Math.min(180, this.spacing * 2.5));
+    const v = (this.app.st && this.app.st.view) || {}, W = this.plotW || 800;
+    // "Chart shift" off → the last candle sits against the price axis
+    if (v.shift === false) return Math.max(8, this.spacing * 1.2);
+    const base = Math.max(40, Math.min(W * 0.6, W * (+v.shiftPct || 12) / 100));
     // leave room after the last candle for the prediction (20 bars ahead)
-    return this.predOn() ? Math.max(base, Math.min((this.plotW || 800) * 0.32, this.spacing * 22 + 20)) : base;
+    return this.predOn() ? Math.max(base, Math.min(W * 0.32, this.spacing * 22 + 20)) : base;
   }
   predOn() { const a = this.app; return !!(a.st && a.st.ind.pred && a.st.ind.pred.on && a.sig && a.sig.forecast); }
-  xOf(i) { return this.plotW - this.rightPad - (this.lastIdx - i + this.offset) * this.spacing; }
-  idxAt(x) { return this.lastIdx + this.offset - (this.plotW - this.rightPad - x) / this.spacing; }
+  // offset > 0 = scrolled back into history (bars move right when you drag right)
+  xOf(i) { return this.plotW - this.rightPad - (this.lastIdx - i - this.offset) * this.spacing; }
+  idxAt(x) { return this.lastIdx - this.offset - (this.plotW - this.rightPad - x) / this.spacing; }
   py(p) { return this.main.y + 10 + (this.pMax - p) / (this.pMax - this.pMin) * (this.main.h - 20); }
   pAt(y) { return this.pMax - (y - this.main.y - 10) / (this.main.h - 20) * (this.pMax - this.pMin); }
 
@@ -102,7 +106,7 @@ class Chart {
         if (this.drag.onAxis) {
           this.manualY = true; this.yZoom = Math.min(20, Math.max(0.05, this.drag.yZoom * Math.exp(dy * 0.006)));
         } else {
-          this.offset = this.drag.offset + dx / this.spacing; this.clampOffset();
+          this.offset = this.drag.offset + dx / this.spacing; this.clampOffset(); this.touched = performance.now();
           if (this.manualY && this.drag.inMain) this.yShift = this.drag.yShift + dy * (this.pMax - this.pMin) / (this.main.h - 20);
         }
       }
@@ -123,7 +127,7 @@ class Chart {
       if (p.x > this.plotW) {
         this.manualY = true; this.yZoom = Math.min(20, Math.max(0.05, this.yZoom * Math.exp(e.deltaY * 0.0015)));
       } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-        this.offset += (e.deltaX || e.deltaY) / this.spacing; this.clampOffset();
+        this.offset -= (e.deltaX || e.deltaY) / this.spacing; this.clampOffset(); this.touched = performance.now();
       } else {
         this.zoomTo(this.spacing * Math.exp(-e.deltaY * 0.0015), p.x);
       }
@@ -132,8 +136,8 @@ class Chart {
     cv.addEventListener('dblclick', e => { if (this.app.draw && this.app.draw.dblclick(pos(e))) return; this.resetView(); });
     window.addEventListener('keydown', e => {
       if (e.target.closest && e.target.closest('input,select,textarea')) return;
-      if (e.key === 'ArrowLeft') { this.offset += 5; this.clampOffset(); }
-      else if (e.key === 'ArrowRight') { this.offset -= 5; this.clampOffset(); }
+      if (e.key === 'ArrowLeft') { this.offset += 5; this.clampOffset(); this.touched = performance.now(); }
+      else if (e.key === 'ArrowRight') { this.offset -= 5; this.clampOffset(); this.touched = performance.now(); }
       else if (e.key === '+' || e.key === '=') this.zoomTo(this.spacing * 1.2, this.plotW - this.rightPad);
       else if (e.key === '-') this.zoomTo(this.spacing / 1.2, this.plotW - this.rightPad);
       else if (e.key === 'Home') this.resetView();
@@ -143,8 +147,8 @@ class Chart {
   }
   zoomTo(sp, mx) {
     const idx = this.idxAt(mx);
-    this.spacing = Math.min(260, Math.max(1.5, sp));
-    this.offset = (this.plotW - this.rightPad - mx) / this.spacing - (this.lastIdx - idx);
+    this.spacing = Math.min(260, Math.max(1.5, sp)); this.touched = performance.now();
+    this.offset = (this.lastIdx - idx) - (this.plotW - this.rightPad - mx) / this.spacing;
     this.clampOffset(); this.app.dirty = true;
   }
   clampOffset() {
@@ -262,10 +266,17 @@ class Chart {
       return;
     }
     const bars = s.bars;
+    // Auto-scroll: a new tick / candle brings the chart back to the latest price
+    // (waits 6 s after you last dragged, so you can still look back in time)
+    const lb = bars[bars.length - 1], tickKey = bars.length + '|' + lb.c + '|' + lb.v;
+    const auto = !st.view || st.view.autoScroll !== false;
+    const idle = !this.drag && !this.pinch && performance.now() - (this.touched || 0) > 6000;
     if (bars.length !== this.lastN) {
-      if (this.lastN && this.offset > 0.5) this.offset += bars.length - this.lastN;
+      if (this.lastN && this.offset > 0.5 && !(auto && idle)) this.offset += bars.length - this.lastN;
       this.lastN = bars.length;
     }
+    if (auto && idle && tickKey !== this.lastTickKey && this.offset !== 0) this.offset = 0;
+    this.lastTickKey = tickKey;
     this.lastIdx = bars.length - 1;
     this.layout(this.app.activeSubPanes());
     const i0 = Math.max(0, Math.floor(this.idxAt(0)) - 1);
@@ -311,6 +322,9 @@ class Chart {
     if (smc) this.drawStructure(smc, bars, C);
     if (I.bigtrades.on) this.drawBigTrades(bars, i0, i1, C);
     this.drawSignals(bars, i0, i1, C);
+    if (calc && I.sniper && I.sniper.on) this.drawSniper(bars, calc, i0, i1, C);
+    if (calc && I.ddiv && I.ddiv.on) this.drawDeltaDiv(bars, calc, i0, i1, C);
+    if (I.news && I.news.on) this.drawNews(bars, C);
     if (this.predOn()) this.drawPrediction(bars, C);
     if (this.app.draw) this.app.draw.render(ctx, C);
 
@@ -771,6 +785,93 @@ class Chart {
     }
     ctx.restore();
   }
+  /* 🎯 Sniper arrows + their stop / target ticks */
+  drawSniper(bars, calc, i0, i1, C) {
+    const sn = calc.sniper; if (!sn || !sn.marks.length) return;
+    const ctx = this.ctx, w = Math.max(6, Math.min(this.spacing * 4, 40));
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const m of sn.marks) {
+      if (m.i < i0 || m.i > i1) continue;
+      const x = this.xOf(m.i), buy = m.dir > 0, col = buy ? '#22d3ee' : '#f472b6';
+      const y = buy ? this.py(bars[m.i].l) + 30 : this.py(bars[m.i].h) - 30;
+      // crosshair "scope" mark
+      ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.stroke();
+      ctx.font = '700 9px Inter, system-ui, sans-serif'; ctx.fillStyle = col;
+      ctx.fillText(buy ? 'SNIPER BUY' : 'SNIPER SELL', x, y + (buy ? 16 : -16));
+      if (this.spacing >= 4) { // stop / target ticks
+        for (const [p, c] of [[m.sl, C.down], [m.tp, C.up]]) {
+          const yy = Math.round(this.py(p)) + 0.5; ctx.strokeStyle = hexA(c, 0.8); ctx.setLineDash([3, 2]); ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
+    }
+    ctx.restore();
+  }
+  /* Δ divergence on price: line between the two swings + label, and absorption-bar dots */
+  drawDeltaDiv(bars, calc, i0, i1, C) {
+    const dv = calc.ddiv; if (!dv) return;
+    const ctx = this.ctx; ctx.save();
+    for (const s of dv.swings) {
+      if (s.i2 < i0 || s.i1 > i1) continue;
+      const col = s.dir > 0 ? '#2dd4bf' : '#fb923c', x1 = this.xOf(s.i1), x2 = this.xOf(s.i2);
+      const off = s.dir > 0 ? 6 : -6, y1 = this.py(s.p1) + off, y2 = this.py(s.p2) + off;
+      ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      for (const [x, y] of [[x1, y1], [x2, y2]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill(); }
+      this.label(s.dir > 0 ? 'Δ Bull div' : 'Δ Bear div', x2 + 4, y2 + (s.dir > 0 ? 12 : -4), col, { size: 9, bold: true, bg: hexA(C.bg, 0.75) });
+    }
+    if (this.spacing >= 3) for (const m of dv.bars) {
+      if (m.i < i0 || m.i > i1) continue;
+      const x = this.xOf(m.i), y = this.py(m.price) + (m.dir > 0 ? 9 : -9), col = m.dir > 0 ? '#2dd4bf' : '#fb923c';
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 3.5); ctx.lineTo(x + 3.5, y); ctx.lineTo(x, y + 3.5); ctx.lineTo(x - 3.5, y); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  /* divergence lines inside the CVD pane, absorption marks inside the Delta pane */
+  drawDivSub(pane, calc, y, C) {
+    const dv = calc.ddiv; if (!dv || !this.app.st.ind.ddiv || !this.app.st.ind.ddiv.on) return;
+    const ctx = this.ctx, i0 = this.i0, i1 = this.i1;
+    if (pane === 'cvd') {
+      for (const s of dv.swings) {
+        if (s.i2 < i0 || s.i1 > i1) continue;
+        const col = s.dir > 0 ? '#2dd4bf' : '#fb923c';
+        ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(this.xOf(s.i1), y(s.c1)); ctx.lineTo(this.xOf(s.i2), y(s.c2)); ctx.stroke();
+      }
+    } else {
+      for (const m of dv.bars) {
+        if (m.i < i0 || m.i > i1) continue;
+        const v = calc.delta[m.i], col = m.dir > 0 ? '#2dd4bf' : '#fb923c';
+        ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(this.xOf(m.i), y(v), 4, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+  }
+  /* 📅 upcoming / recent economic news as vertical lines (time-aligned, also in the empty space on the right) */
+  drawNews(bars, C) {
+    const nw = this.app.news; if (!nw || !nw.events || !nw.events.length) return;
+    const ctx = this.ctx, ms = this.series.ms, lastT = bars[this.lastIdx].t, now = Date.now();
+    const idxOfT = t => {
+      if (t >= lastT) return this.lastIdx + (t - lastT) / ms;
+      let lo = 0, hi = this.lastIdx; if (t < bars[0].t) return -1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m].t <= t) lo = m; else hi = m - 1; }
+      return lo + (t - bars[lo].t) / ms;
+    };
+    ctx.save(); ctx.font = '600 9px Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    let row = 0, lastX = -1e9;
+    const list = nw.events.filter(e => e.relevant && (e.impact === 'High' || e.impact === 'Medium')).sort((a, z) => a.t - z.t);
+    for (const e of list) {
+      const idx = idxOfT(e.t); if (idx < 0) continue;
+      const x = this.xOf(idx); if (x < 0 || x > this.plotW) continue;
+      const col = e.impact === 'High' ? '#ef4444' : '#f59e0b', past = e.t < now;
+      ctx.strokeStyle = hexA(col, past ? 0.3 : 0.7); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, this.main.y + 40); ctx.lineTo(Math.round(x) + 0.5, this.main.y + this.main.h); ctx.stroke(); ctx.setLineDash([]);
+      row = x - lastX < 120 ? (row + 1) % 4 : 0; lastX = x;
+      const txt = `${e.country} ${e.title.length > 22 ? e.title.slice(0, 21) + '…' : e.title}`;
+      const tw = ctx.measureText(txt).width + 10, ty = this.main.y + this.main.h - 14 - row * 16;
+      ctx.fillStyle = hexA(col, past ? 0.35 : 0.9); ctx.fillRect(x - 1, ty - 7, tw, 14);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(txt, x + 4, ty + 0.5);
+    }
+    ctx.restore();
+  }
   drawBigTrades(bars, i0, i1, C) {
     const ctx = this.ctx, s = this.series, thr = s.bigThr; if (!isFinite(thr) || thr <= 0) return;
     let cacheT = null, cacheI = -1;
@@ -793,8 +894,8 @@ class Chart {
       case 'volume': return { title: 'Volume', items: [
         { type: 'hist', data: bars.map(b => b.v), color: i => bars[i].c >= bars[i].o ? hexA(C.up, 0.55) : hexA(C.down, 0.55), name: 'Vol', fmt: fmtVol },
         { type: 'line', data: calc.volSma, color: K.vwap, name: 'MA20', fmt: fmtVol }], zeroBase: true };
-      case 'delta': return { title: 'Delta (buy − sell)', items: [{ type: 'hist', data: calc.delta, color: upDown, name: 'Δ', fmt: fmtVol, text: true }], zeroLine: true };
-      case 'cvd': return { title: 'CVD (cumulative delta)', items: [{ type: 'line', data: calc.cvd, color: K.cvd, name: 'CVD', fmt: fmtVol }] };
+      case 'delta': return { title: 'Delta (buy − sell)', items: [{ type: 'hist', data: calc.delta, color: upDown, name: 'Δ', fmt: fmtVol, text: true }], zeroLine: true, after: y => this.drawDivSub('delta', calc, y, C) };
+      case 'cvd': return { title: 'CVD (cumulative delta)', items: [{ type: 'line', data: calc.cvd, color: K.cvd, name: 'CVD', fmt: fmtVol }], after: y => this.drawDivSub('cvd', calc, y, C) };
       case 'rsi': return { title: `RSI ${I.rsi.len}`, fixed: [0, 100], levels: [30, 50, 70], band: [30, 70], items: [{ type: 'line', data: calc.rsi, color: K.rsi, name: 'RSI', fmt: v => v.toFixed(1) }] };
       case 'macd': return { title: `MACD ${I.macd.fast} ${I.macd.slow} ${I.macd.sig}`, zeroLine: true, items: [
         { type: 'hist', data: calc.macd.hist, color: upDown, name: 'Hist', fmt: v => v.toFixed(this.app.priceDec + 1) },
@@ -863,6 +964,7 @@ class Chart {
         ctx.strokeStyle = it.color; ctx.lineWidth = 1.4; ctx.stroke();
       }
     }
+    if (spec.after) spec.after(y);
     ctx.restore();
     // title + values at hovered bar
     const hi_ = this.hoverIdx != null ? this.hoverIdx : this.lastIdx;

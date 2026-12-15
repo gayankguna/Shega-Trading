@@ -11,7 +11,7 @@ const SIGNALS = (() => {
   // Build per-indicator vote functions for the indicators that are ON
   function voters(b, c, smc, I) {
     const V = [], close = i => b[i].c;
-    const add = (id, name, f) => V.push({ id, name, f });
+    const add = (id, name, f, idle) => V.push({ id, name, f, idle });
 
     if (I.ema1.on && I.ema2.on) add('ema', `EMA ${I.ema1.len}/${I.ema2.len} cross`, i => fin(c.ema1[i]) && fin(c.ema2[i]) ? [sgn(c.ema1[i] - c.ema2[i]), c.ema1[i] > c.ema2[i] ? 'fast above slow' : 'fast below slow'] : null);
     else if (I.ema1.on) add('ema1', `EMA ${I.ema1.len}`, i => fin(c.ema1[i]) ? [sgn(close(i) - c.ema1[i]), close(i) > c.ema1[i] ? 'price above' : 'price below'] : null);
@@ -69,6 +69,16 @@ const SIGNALS = (() => {
       if (i < 5) return null; const d = c.cvd[i] - c.cvd[i - 5];
       return [sgn(d), d > 0 ? 'buyers more aggressive' : 'sellers more aggressive'];
     });
+    // event-type voters: only vote for a few bars after their arrow / divergence appears
+    const recent = (arr, k) => i => { for (let j = i; j >= Math.max(0, i - k); j--) if (arr[j]) return j; return -1; };
+    if (I.sniper && I.sniper.on && c.sniper) {
+      const at = recent(c.sniper.dir, 3);
+      add('sniper', '🎯 Sniper', i => { const j = at(i); return j < 0 ? null : [c.sniper.dir[j], (c.sniper.dir[j] > 0 ? 'buy' : 'sell') + ' entry ' + (i - j ? (i - j) + ' bars ago' : 'now')]; }, 'no entry in the last 3 bars');
+    }
+    if (I.ddiv && I.ddiv.on && c.ddiv) {
+      const at = recent(c.ddiv.dir, 5);
+      add('ddiv', 'Δ Divergence', i => { const j = at(i); return j < 0 ? null : [c.ddiv.dir[j], (c.ddiv.dir[j] > 0 ? 'bullish' : 'bearish') + ' delta divergence'] ; }, 'no divergence in the last 5 bars');
+    }
     if (I.smcStructure.on && smc) {
       const tr = new Array(b.length).fill(0); let k = 0, t = 0;
       const ev = smc.structure.slice().sort((x, y) => x.i1 - y.i1);
@@ -111,7 +121,7 @@ const SIGNALS = (() => {
     };
 
     // votes on the last closed candle + the forming candle
-    const at = i => V.map(v => { const r = v.f(i); return { id: v.id, name: v.name, v: r ? r[0] : null, txt: r ? r[1] : 'not enough data' }; });
+    const at = i => V.map(v => { const r = v.f(i); return { id: v.id, name: v.name, v: r ? r[0] : null, txt: r ? r[1] : (v.idle || 'not enough data') }; });
     const i = Math.max(0, lastClosed);
     const a = c.atr[i], dir = state[i], entry = b[i] ? b[i].c : NaN;
 

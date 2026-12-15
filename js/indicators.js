@@ -314,5 +314,78 @@ const TA = (() => {
   function delta(b) { return b.map(x => (x.buy || 0) - (x.sell || 0)); }
   function cvd(b) { let s = 0; return b.map(x => (s += (x.buy || 0) - (x.sell || 0))); }
 
-  return { sma, ema, rma, wma, stdev, highest, lowest, atr, bollinger, keltner, donchian, vwap, rsi, macd, stoch, adx, cci, obv, mfi, willr, ichimoku, psar, supertrend, adaptiveSupertrend, tdi, donchianForecast, autoFib, delta, cvd };
+  /* Sniper entries (this site's own rules): trade only with the trend (price and the fast EMA on the
+     right side of the trend EMA), wait for a pullback (price tags the fast EMA or the short RSI dips),
+     then enter when a candle breaks the previous candle's high/low with RSI turning — and, when
+     order-flow data exists, with the candle's delta agreeing. Stop beyond the last 5-bar swing, target 2R. */
+  function sniper(b, trendLen, fastLen, rsiLen, cool) {
+    const N = b.length, c = b.map(x => x.c), out = { dir: new Array(N).fill(0), marks: [] };
+    if (N < 30) return out;
+    const t = ema(c, trendLen), f = ema(c, fastLen), r = rsi(b, rsiLen), a = atr(b, 14);
+    const flow = b.some(x => (x.buy || 0) + (x.sell || 0) > 0);
+    let last = -1e9;
+    for (let i = 6; i < N; i++) {
+      if (!isFinite(t[i]) || !isFinite(r[i]) || !isFinite(r[i - 1]) || !isFinite(a[i]) || i - last < cool) continue;
+      const x = b[i], p = b[i - 1], d = (x.buy || 0) - (x.sell || 0);
+      for (const s of [1, -1]) {
+        const trend = s > 0 ? x.c > t[i] && f[i] > t[i] : x.c < t[i] && f[i] < t[i];
+        if (!trend) continue;
+        let pull = false;
+        for (let j = i - 4; j <= i - 1; j++) {
+          if (s > 0 && (b[j].l <= f[j] || r[j] < 40)) pull = true;
+          if (s < 0 && (b[j].h >= f[j] || r[j] > 60)) pull = true;
+        }
+        const trig = s > 0 ? x.c > x.o && x.c > p.h && r[i] > r[i - 1] : x.c < x.o && x.c < p.l && r[i] < r[i - 1];
+        const flowOk = !flow || (s > 0 ? d >= 0 : d <= 0);
+        if (!(pull && trig && flowOk)) continue;
+        let ext = s > 0 ? Infinity : -Infinity;
+        for (let j = i - 5; j <= i; j++) ext = s > 0 ? Math.min(ext, b[j].l) : Math.max(ext, b[j].h);
+        const sl = ext - s * 0.2 * a[i], risk = Math.abs(x.c - sl);
+        out.dir[i] = s; out.marks.push({ i, dir: s, price: x.c, sl, tp: x.c + s * 2 * risk });
+        last = i; break;
+      }
+    }
+    return out;
+  }
+
+  /* Delta divergence:
+     - swing divergence: price makes a higher swing high but CVD makes a lower high (bearish), or a
+       lower swing low while CVD makes a higher low (bullish). Confirmed `R` bars after the swing.
+     - bar divergence (absorption): a candle makes a 10-bar high but closes with negative delta
+       (sellers absorbing), or a 10-bar low with positive delta (buyers absorbing). */
+  function deltaDivergence(b, cvdArr, L, R) {
+    const N = b.length, out = { swings: [], bars: [], dir: new Array(N).fill(0) };
+    if (N < L + R + 5 || !b.some(x => (x.buy || 0) + (x.sell || 0) > 0)) return out;
+    let lastHi = -1, lastLo = -1;
+    for (let p = L; p < N - R; p++) {
+      let isH = true, isL = true;
+      for (let j = p - L; j <= p + R && (isH || isL); j++) {
+        if (j === p) continue;
+        if (b[j].h > b[p].h || (j < p && b[j].h === b[p].h)) isH = false;
+        if (b[j].l < b[p].l || (j < p && b[j].l === b[p].l)) isL = false;
+      }
+      if (isH) {
+        if (lastHi >= 0 && p - lastHi <= 80 && b[p].h > b[lastHi].h && cvdArr[p] < cvdArr[lastHi])
+          out.swings.push({ dir: -1, i1: lastHi, i2: p, conf: p + R, p1: b[lastHi].h, p2: b[p].h, c1: cvdArr[lastHi], c2: cvdArr[p] });
+        lastHi = p;
+      }
+      if (isL) {
+        if (lastLo >= 0 && p - lastLo <= 80 && b[p].l < b[lastLo].l && cvdArr[p] > cvdArr[lastLo])
+          out.swings.push({ dir: 1, i1: lastLo, i2: p, conf: p + R, p1: b[lastLo].l, p2: b[p].l, c1: cvdArr[lastLo], c2: cvdArr[p] });
+        lastLo = p;
+      }
+    }
+    for (let i = 10; i < N; i++) {
+      const x = b[i], d = (x.buy || 0) - (x.sell || 0); if (!d) continue;
+      let hh = -Infinity, ll = Infinity;
+      for (let j = i - 10; j < i; j++) { hh = Math.max(hh, b[j].h); ll = Math.min(ll, b[j].l); }
+      if (x.h > hh && x.c >= x.o && d < 0) out.bars.push({ i, dir: -1, price: x.h });
+      else if (x.l < ll && x.c <= x.o && d > 0) out.bars.push({ i, dir: 1, price: x.l });
+    }
+    for (const s of out.swings) if (s.conf < N) out.dir[s.conf] = s.dir;
+    for (const s of out.bars) if (!out.dir[s.i]) out.dir[s.i] = s.dir;
+    return out;
+  }
+
+  return { sma, ema, rma, wma, stdev, highest, lowest, atr, bollinger, keltner, donchian, vwap, rsi, macd, stoch, adx, cci, obv, mfi, willr, ichimoku, psar, supertrend, adaptiveSupertrend, tdi, donchianForecast, autoFib, delta, cvd, sniper, deltaDivergence };
 })();

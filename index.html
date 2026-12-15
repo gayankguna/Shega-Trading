@@ -6,7 +6,7 @@
   <title>Pulse Terminal — trading terminal</title>
   <meta name="description" content="Browser trading terminal: candlesticks, footprint, volume profile, order flow, Smart Money Concepts and 20+ indicators.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body data-theme="dark">
   <header class="toolbar">
@@ -51,31 +51,46 @@
         <button data-z="pout" title="Stretch prices: zoom out vertically" aria-label="Vertical zoom out">↕−</button>
         <button data-z="pin" title="Stretch prices: zoom in vertically" aria-label="Vertical zoom in">↕+</button>
         <button data-z="reset" title="Reset view and go to latest bar" aria-label="Reset zoom">⟲</button>
+        <button data-z="shift" class="tog" title="Chart shift: keep empty space after the last candle (size in Settings)" aria-label="Chart shift">⇤|</button>
+        <button data-z="auto" class="tog" title="Auto-scroll: jump to the latest candle when a new tick arrives" aria-label="Auto-scroll">⇥ Auto</button>
       </div>
     </section>
 
     <aside class="side">
       <div class="side-tabs" id="sideTabs">
         <button data-tab="signal" class="on">Signal</button>
+        <button data-tab="ai">🤖 AI</button>
+        <button data-tab="news">📅 News</button>
         <button data-tab="insights">Insights</button>
         <button data-tab="tape">Tape</button>
         <button data-tab="help">Help</button>
         <button id="sideToggle" class="collapse" title="Hide / show panel" aria-label="Toggle side panel">⇥</button>
       </div>
       <div class="side-body" id="side-signal"><div id="sigLive"></div><div id="sigForm"></div></div>
+      <div class="side-body hidden" id="side-ai"></div>
+      <div class="side-body hidden" id="side-news"></div>
       <div class="side-body hidden" id="side-insights"></div>
       <div class="side-body hidden" id="side-tape"></div>
       <div class="side-body hidden" id="side-help">
         <h4>Controls</h4>
         <ul>
           <li><b>Mouse wheel</b> — zoom in / out</li>
-          <li><b>Drag</b> — move back in time</li>
+          <li><b>Drag right</b> — the chart moves right (back in time); <b>drag left</b> — forward to the latest bars</li>
           <li><b>Drag or wheel on the price axis</b> — stretch prices vertically</li>
           <li><b>Double-click</b> or <b>Live ▸</b> — back to the latest bar</li>
           <li><b>Touch</b> — one finger pans, pinch to zoom</li>
           <li><b>Keys</b> — ← → pan, + − zoom, Home = live</li>
         </ul>
         <p>The <b>− + ↕− ↕+ ⟲</b> buttons at the bottom-left of the chart zoom time in/out, stretch prices, and reset.</p>
+        <p><b>⇤|</b> = <b>Chart shift</b>: keeps empty space after the last candle (set the % in ⚙ Settings). <b>⇥ Auto</b> = <b>Auto-scroll</b>: each new tick brings the chart back to the latest candle (it waits 6 s after you drag, so you can look back).</p>
+        <h4>🎯 Sniper indicator</h4>
+        <p>Marks precise entries that follow the trend: price and the 21 EMA on the right side of the 50 EMA, a pullback (price touches the 21 EMA or RSI 7 dips), then a candle that breaks the previous candle's high/low with RSI turning — and, when order-flow data exists, with that candle's delta agreeing. The dashed ticks show its stop (beyond the last 5-bar swing) and a 2R target. It also votes in the Signal tab for 3 bars.</p>
+        <h4>Δ Delta divergence</h4>
+        <p><b>Swing divergence</b> (line + label): price makes a higher high but CVD a lower high (orange, bearish), or a lower low while CVD makes a higher low (teal, bullish) — the move isn't backed by aggressive orders. The same line is drawn in the CVD pane. <b>Absorption</b> (small diamond, circled in the Delta pane): a 10-bar high closed with negative delta, or a 10-bar low with positive delta.</p>
+        <h4>📅 News & fundamental analysis</h4>
+        <p>The News tab lists this week's economic calendar for the currencies that move your symbol (gold, silver and crypto: USD), with forecast / previous, a countdown, a news-risk level and what each release usually does to the price. Red / orange dashed lines on the chart mark high / medium impact events, also in the future space on the right. The calendar is copied from the free ForexFactory feed every 3 hours by a GitHub Action in this repo.</p>
+        <h4>🤖 AI analyst</h4>
+        <p>The built-in analyst reads all indicators, structure, order flow, divergences, the sniper, the forecast and the news, and writes a bias, key levels, bull / bear scenarios and a plan — free and instant. <b>Mark these levels</b> draws them as lines. <b>Ask Claude</b> is optional: paste your own Anthropic API key and Claude writes a deeper analysis of the same snapshot (a few cents per analysis, paid on your Anthropic account).</p>
         <h4>MT5 — your broker's prices</h4>
         <p>Choose <b>MT5 · my broker (bridge)</b> in the source menu to see the exact prices of the MT5 on <b>this PC</b>.</p>
         <ul>
@@ -136,12 +151,14 @@
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="js/indicators.js?v=11"></script>
-  <script src="js/smc.js?v=11"></script>
-  <script src="js/signals.js?v=11"></script>
-  <script src="js/data.js?v=11"></script>
-  <script src="js/chart.js?v=11"></script>
-  <script src="js/drawings.js?v=11"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="js/indicators.js?v=12"></script>
+  <script src="js/smc.js?v=12"></script>
+  <script src="js/signals.js?v=12"></script>
+  <script src="js/data.js?v=12"></script>
+  <script src="js/chart.js?v=12"></script>
+  <script src="js/drawings.js?v=12"></script>
+  <script src="js/news.js?v=12"></script>
+  <script src="js/ai.js?v=12"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>
